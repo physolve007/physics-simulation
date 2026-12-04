@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Explore interactive physics simulations with PhySolve Simulation Arena.">
+<title>PhySolve | Simulation Arena</title>
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<nav>
+    <div class="logo">Phy<span>Solve.</span></div>
+
+    <div class="nav-links">
+        <a href="#">Home</a>
+        <a href="#simulations">Simulations</a>
+        <a href="#about">About</a>
+    </div>
+</nav>
+
+<section class="hero" id="heroSection">
+    <canvas id="lorenzCanvas" class="hero-lorenz" aria-hidden="true"></canvas>
+
+    <div class="hero-content">
+        <div class="eyebrow">Interactive Physics Laboratory</div>
+
+        <h1>Explore Physics.<br>
+        <span>Beyond Equations.</span></h1>
+
+        <p>
+            Understand the laws of nature through interactive
+            simulations, visual experiments and computational
+            exploration.
+        </p>
+
+        <a href="#simulations" class="primary-btn">
+            Explore Simulations →
+        </a>
+    </div>
+</section>
+
+<main id="simulations">
+
+    <div class="section-heading">
+        <div>
+            <div class="eyebrow">Explore & Experiment</div>
+            <h2>Simulation Library</h2>
+            <p>Discover physics concepts through interactive experiments.</p>
+        </div>
+    </div>
+
+    <div class="search-box">
+        <input
+            type="text"
+            id="search"
+            placeholder="Search simulations..."
+        >
+    </div>
+
+    <div class="filters">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="mechanics">Mechanics</button>
+        <button class="filter-btn" data-filter="waves">Waves</button>
+        <button class="filter-btn" data-filter="electromagnetism">Electromagnetism</button>
+        <button class="filter-btn" data-filter="optics">Optics</button>
+    </div>
+
+    <div class="grid" id="simulationGrid">
+
+        <!-- SIMULATION 1 -->
+        <article class="card" data-category="mechanics">
+            <div class="card-banner">
+                <canvas class="sim-banner" data-sim="gauss"></canvas>
+                <div class="live-badge"><span class="live-dot"></span>Live</div>
+            </div>
+            <div class="card-body">
+                <div class="tag">Mechanics</div>
+                <h3>Gauss Law</h3>
+                <p>Explore oscillatory motion, time period and energy.</p>
+                <a class="launch" href="simulations/em_wave_light_flux_3d_simulation.html">
+                    Launch Simulation ↗
+                </a>
+            </div>
+        </article>
+
+        <!-- SIMULATION 2 -->
+        <article class="card" data-category="mechanics">
+            <div class="card-banner">
+                <canvas class="sim-banner" data-sim="loop"></canvas>
+                <div class="live-badge"><span class="live-dot"></span>Live</div>
+            </div>
+            <div class="card-body">
+                <div class="tag">Mechanics</div>
+                <h3>Circular Motion</h3>
+                <p>Work Energy Theorem.</p>
+                <a class="launch" href="simulations/2d_loop_the_loop_physics_simulation.html">
+                    Launch Simulation ↗
+                </a>
+            </div>
+        </article>
+
+        <!-- SIMULATION 3 -->
+        <article class="card" data-category="mechanics">
+            <div class="card-banner">
+                <canvas class="sim-banner" data-sim="pendulum"></canvas>
+                <div class="live-badge"><span class="live-dot"></span>Live</div>
+            </div>
+            <div class="card-body">
+                <div class="tag">Mechanics</div>
+                <h3>Circular Motion</h3>
+                <p>Pendulum in Turning Car</p>
+                <a class="launch" href="simulations/2d_pendulum_in_turning_car_simulation.html">
+                    Launch Simulation ↗
+                </a>
+            </div>
+        </article>
+
+    </div>
+
+    <div class="empty" id="empty">
+        No simulations found. Try another search.
+    </div>
+
+</main>
+
+<footer id="about">
+    <strong>PhySolve</strong> — Think. Solve. Understand.
+    <br><br>
+    Interactive Physics Simulations | © 2026 PhySolve
+</footer>
+
+<script>
+// --- SEARCH & FILTER ---
+const buttons = document.querySelectorAll('.filter-btn');
+const cards = document.querySelectorAll('.card');
+const search = document.getElementById('search');
+const empty = document.getElementById('empty');
+
+let currentFilter = 'all';
+
+function updateCards() {
+    const query = search.value.toLowerCase();
+    let visible = 0;
+
+    cards.forEach(card => {
+        const category = card.dataset.category;
+        const text = card.innerText.toLowerCase();
+        const matchesCategory = currentFilter === 'all' || category === currentFilter;
+        const matchesSearch = text.includes(query);
+        const show = matchesCategory && matchesSearch;
+
+        card.style.display = show ? 'flex' : 'none';
+        if (show) visible++;
+    });
+
+    empty.style.display = visible === 0 ? 'block' : 'none';
+    resizeAllCanvases();
+}
+
+buttons.forEach(button => {
+    button.addEventListener('click', () => {
+        buttons.forEach(b => b.classList.remove('active'));
+        button.classList.add('active');
+        currentFilter = button.dataset.filter;
+        updateCards();
+    });
+});
+
+search.addEventListener('input', updateCards);
+
+// --- ON-DEMAND ANIMATION CONTROLLER (0% CPU WHEN NOT HOVERED) ---
+let rafId = null;
+let lastFrame = 0;
+const FRAME_INTERVAL = 1000 / 30; // 30 FPS cap when active
+
+let heroHovered = false;
+
+function isAnythingHovered() {
+    return heroHovered || bannerStates.some(b => b.hovered);
+}
+
+function startLoopIfNeeded() {
+    if (rafId === null && isAnythingHovered()) {
+        lastFrame = performance.now();
+        rafId = requestAnimationFrame(animateAll);
+    }
+}
+
+function stopLoopIfIdle() {
+    if (rafId !== null && !isAnythingHovered()) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+    }
+}
+
+// --- HERO LORENZ ATTRACTOR (PREDEFINED POINTS, HOVER-ONLY) ---
+const heroSection = document.getElementById('heroSection');
+const lorenzCanvas = document.getElementById('lorenzCanvas');
+const lorenzCtx = lorenzCanvas.getContext('2d');
+
+heroSection.addEventListener('mouseenter', () => {
+    heroHovered = true;
+    startLoopIfNeeded();
+});
+heroSection.addEventListener('mouseleave', () => {
+    heroHovered = false;
+    stopLoopIfIdle();
+});
+
+const LORENZ_RAW = new Int8Array([-51,25,-54,23,-56,21,-59,18,-61,15,-64,12,-66,8,-68,4,-69,0,-70,-4,-71,-9,-71,-13,-70,-17,-69,-21,-67,-25,-65,-28,-62,-31,-59,-33,-56,-34,-52,-35,-49,-35,-45,-35,-41,-34,-38,-32,-35,-31,-31,-29,-29,-27,-26,-24,-24,-22,-21,-19,-20,-17,-18,-14,-17,-12,-15,-9,-14,-7,-13,-4,-13,-2,-12,0,-12,3,-11,5,-11,7,-11,9,-11,11,-11,13,-11,15,-12,17,-12,18,-12,20,-13,22,-13,23,-14,25,-14,26,-15,28,-16,29,-17,30,-18,31,-19,32,-20,34,-21,34,-22,35,-24,36,-25,37,-27,37,-29,37,-31,38,-33,38,-35,38,-38,37,-40,37,-43,36,-46,34,-49,33,-52,31,-55,29,-58,26,-61,23,-64,20,-67,16,-70,11,-72,6,-74,1,-75,-4,-76,-9,-76,-15,-75,-20,-74,-25,-71,-29,-69,-33,-65,-36,-61,-38,-57,-40,-53,-40,-48,-40,-44,-40,-39,-38,-35,-36,-31,-34,-28,-32,-24,-29,-22,-26,-19,-23,-17,-20,-15,-17,-13,-15,-11,-12,-10,-9,-9,-6,-8,-4,-7,-1,-7,1,-6,4,-6,6,-5,8,-5,10,-5,12,-5,14,-5,16,-5,18,-5,20,-5,22,-5,24,-5,25,-6,27,-6,29,-6,30,-7,32,-7,33,-7,35,-8,36,-8,38,-9,39,-9,40,-10,41,-11,42,-12,44,-13,45,-14,46,-15,47,-16,47,-17,48,-18,49,-20,50,-22,50,-23,50,-25,51,-28,51,-30,51,-32,51,-35,50,-38,49,-41,49,-45,47,-48,46,-52,43,-56,41,-60,38,-64,34,-68,30,-72,25,-76,20,-79,13,-82,7,-84,0,-85,-8,-86,-15,-85,-23,-83,-29,-80,-36,-76,-41,-71,-45,-66,-48,-60,-50,-54,-51,-48,-50,-42,-49,-36,-46,-30,-44,-25,-40,-21,-37,-17,-33,-13,-30,-10,-26,-8,-22,-5,-19,-3,-16,-2,-13,0,-10,1,-7,2,-4,3,-1,4,1,5,4,5,6,6,8,6,10,7,12,7,14,8,16,8,18,9,20,9,22,10,24,10,25,11,27,12,28,12,30,13,31,14,33,15,34,16,35,17,36,18,37,19,38,20,39,22,40,23,40,25,41,27,41,29,42,31,42,33,42,36,41,38,41,41,40,44,39,47,38,50,36,54,34,57,31,61,28,64,25,67,21,70,16,73,11,75,6,77,0,78,-6,79,-12,79,-18,77,-24,75,-29,73,-33,69,-37,65,-40,60,-42,56,-43,51,-44,46,-43,41,-42,36,-40,32,-37,28,-35,24,-32,21,-29,18,-26,15,-23,13,-19,11,-16,9,-13,8,-11,6,-8,5,-5,4,-2,4,0,3,3,3,5,2,7,2,9,2,12,1,14,1,16,1,18,1,20,1,22,1,23,1,25,1,27,0,29,0,30,0,32,0,33,0,35,0,36,0,38,1,39,1,41,1,42,1,43,1,44,1,46,1,47,1,48,1,49,1,50,1,51,1,52,1,53,1,54,1,55,2,56,2,57,2,58,2,59,2,60,2,60,3,61,3,62,3,63,4,63,4,64,4,65,5,66,5,66,6,67,6,67,7,68,8,68,9,69,9,69,10,70,12,70,13,71,14,71,16,71,17,71,19,71,21,71,23,71,26,71,29,71,32,70,35,69,39,68,43,67,47,65,51,62,56,59,62,56,67,52,73,46,78,40,84,33,89,25,93,16,97,6,99,-5,100,-16,99,-27,97,-37,92,-46,87,-54,79,-60,71,-64,62,-66,53,-65,44,-64,35,-60,27,-56,20,-52,14,-47,9,-42,4,-37,0,-33,-4,-28,-7,-24,-9,-21,-11,-17,-13,-14,-15,-11,-16,-9,-17,-6,-18,-4,-19,-2,-20,0,-21,2,-22,4,-23,6,-24,7,-25,9,-25,10,-26,11,-27,12,-28,13,-29,14,-31,15,-32,16,-33,16,-34,17,-36,17,-37,17,-39,17,-40,17,-42,16,-43,16,-45,15,-47,14,-48,13,-50,12,-52,10,-53,9,-55,7,-56,5,-57,3,-58,0,-59,-2,-59,-5,-60,-7,-60,-9,-60,-12,-59,-14,-58,-16,-57,-18,-56,-20,-54,-21,-52,-22,-50,-23,-48,-23,-46,-23,-44,-23,-42,-23,-40,-22,-38,-21,-36,-20,-34,-19,-33,-17,-31,-16,-30,-14,-28,-13,-27,-11,-26,-9,-26,-7,-25,-6,-24,-4,-24,-2,-23,-1,-23,1,-23,3,-23,4,-23,6,-23,7,-24,9,-24,10,-25,11,-25,13,-26,14,-27,15,-28,16,-28,17,-29,17,-31,18,-32,19,-33,19,-34,19,-36,19,-37,20,-39,19,-41,19,-42,19,-44,18,-46,17,-48,16,-49,15,-51,13,-53,12,-55,10,-56,8,-58,5,-59,3,-60,0,-61,-3,-61,-5,-61,-8,-61,-11,-61,-13,-60,-16,-59,-18,-58,-20,-56,-22,-55,-23,-53,-24,-50,-25,-48,-25,-46,-25,-43,-25,-41,-24,-39,-23,-37,-22,-35,-21,-33,-19,-31,-18,-29,-16,-28,-14,-27,-13,-25,-11,-24,-9,-24,-7,-23,-5,-22,-3,-22,-1,-22,0,-21,2,-21,4,-21,6,-22,7,-22,9,-22,10,-23,12,-23,13,-24,14,-24,15,-25,17,-26,18,-27,19,-28,19,-29,20,-30,21,-32,21,-33,22,-35,22,-36,22,-38,22,-40,22,-41,21,-43,21,-45,20,-47,19,-49,17,-51,16,-53,14,-55,12,-57,10,-58,7,-60,5,-61,2,-62,-1,-63,-4,-63,-7,-63,-10,-63,-13,-62,-16,-61,-19,-60,-21,-58,-23,-56,-25,-54,-26,-52,-27,-49,-27,-47,-27,-44,-27,-41,-26,-39,-25,-36,-24,-34,-23,-32,-21,-30,-19,-28,-18,-27,-16,-25,-14,-24,-12,-23,-10,-22,-8,-21,-6,-21,-4,-20,-2,-20,0,-19,2,-19,4,-19,6,-19,7,-19,9,-20,11,-20,12,-21,14,-21,15,-22,17,-23,18,-23,19,-24,20,-25,21,-26,22,-27,23,-29,23,-30,24,-32,24,-33,25,-35,25,-37,25,-39,25,-40,24,-43,24,-45,23,-47,22,-49,21,-51,19,-53,17,-56,15,-58,13,-60,10,-61,7,-63,4,-64,1,-65,-3,-66,-6,-66,-10,-66,-13,-65,-16,-64,-20,-62,-22,-61,-25,-58,-27,-56,-28,-53,-29,-50,-30,-47,-30,-45,-30,-42,-29,-39,-28,-36,-26,-33,-25,-31,-23,-29,-21,-27,-19,-25,-17,-23,-15,-22,-13,-21,-10,-20,-8,-19,-6,-18,-4,-18,-2,-17,0,-17,2,-17,4,-17,6,-17,8,-17,10,-17,11,-17,13,-18,15,-18,16,-19,18,-19,19,-20,21,-21,22,-22,23,-23,24,-24,25,-25,26,-26,27,-28,27,-29,28,-31,28,-33,29,-34,29,-36,29,-38,28,-41,28,-43,27,-45,26,-48,25]);
+const LORENZ_COUNT = LORENZ_RAW.length / 2;
+const TRAIL_LEN = 540;
+const CHUNKS = 18;
+
+let lorenzW = 0;
+let lorenzH = 0;
+let lorenzScreen = new Float32Array(LORENZ_RAW.length);
+let lorenzHead = 0;
+
+function resizeLorenz() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const rect = lorenzCanvas.parentElement.getBoundingClientRect();
+    lorenzW = rect.width;
+    lorenzH = rect.height;
+    lorenzCanvas.width = Math.round(rect.width * dpr);
+    lorenzCanvas.height = Math.round(rect.height * dpr);
+    lorenzCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isWide = lorenzW >= 860;
+    const centerX = isWide ? lorenzW * 0.72 : lorenzW * 0.52;
+    const centerY = lorenzH * 0.52;
+    const scale = Math.min(lorenzW * (isWide ? 0.22 : 0.34), lorenzH * 0.44) / 100;
+
+    for (let i = 0; i < LORENZ_COUNT; i++) {
+        lorenzScreen[i * 2]     = centerX + LORENZ_RAW[i * 2] * scale;
+        lorenzScreen[i * 2 + 1] = centerY + LORENZ_RAW[i * 2 + 1] * scale;
+    }
+
+    // Render 1 static preview frame immediately
+    drawLorenz(false);
+}
+
+function drawLorenz(advance = true) {
+    if (lorenzW === 0 || lorenzH === 0) return;
+
+    if (advance) {
+        lorenzHead = (lorenzHead + 2.5) % LORENZ_COUNT;
+    }
+    const headIdx = Math.floor(lorenzHead);
+
+    lorenzCtx.clearRect(0, 0, lorenzW, lorenzH);
+
+    const opacityScale = lorenzW >= 860 ? 1 : 0.42;
+    lorenzCtx.lineCap = 'round';
+    lorenzCtx.lineJoin = 'round';
+
+    for (let c = 0; c < CHUNKS; c++) {
+        const startOffset = Math.max(0, Math.floor((c / CHUNKS) * TRAIL_LEN) - 1);
+        const endOffset = Math.floor(((c + 1) / CHUNKS) * TRAIL_LEN);
+        if (endOffset <= startOffset) continue;
+
+        const ratio = (c + 1) / CHUNKS;
+        const isTail = ratio > 0.88;
+        const alpha = Math.pow(ratio, 1.25) * (isTail ? 0.95 : 0.65) * opacityScale;
+
+        lorenzCtx.beginPath();
+        for (let k = startOffset; k <= endOffset; k++) {
+            const idx = (headIdx - TRAIL_LEN + k + LORENZ_COUNT) % LORENZ_COUNT;
+            const px = lorenzScreen[idx * 2];
+            const py = lorenzScreen[idx * 2 + 1];
+            if (k === startOffset) lorenzCtx.moveTo(px, py);
+            else lorenzCtx.lineTo(px, py);
+        }
+
+        if (isTail) {
+            const tailBoost = (ratio - 0.88) / 0.12;
+            lorenzCtx.strokeStyle = `rgba(${Math.round(56 + 150 * tailBoost)}, ${Math.round(189 + 55 * tailBoost)}, 255, ${alpha})`;
+            lorenzCtx.lineWidth = 1.6 + tailBoost * 2.0;
+        } else {
+            lorenzCtx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
+            lorenzCtx.lineWidth = 1.3;
+        }
+        lorenzCtx.stroke();
+    }
+
+    const hx = lorenzScreen[headIdx * 2];
+    const hy = lorenzScreen[headIdx * 2 + 1];
+
+    const halo = lorenzCtx.createRadialGradient(hx, hy, 1, hx, hy, 18);
+    halo.addColorStop(0, `rgba(103, 232, 249, ${0.85 * opacityScale})`);
+    halo.addColorStop(0.4, `rgba(56, 189, 248, ${0.3 * opacityScale})`);
+    halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    lorenzCtx.fillStyle = halo;
+    lorenzCtx.beginPath();
+    lorenzCtx.arc(hx, hy, 18, 0, Math.PI * 2);
+    lorenzCtx.fill();
+
+    lorenzCtx.fillStyle = `rgba(224, 242, 254, ${opacityScale})`;
+    lorenzCtx.beginPath();
+    lorenzCtx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+    lorenzCtx.fill();
+}
+
+// --- LIVE CARD SIMULATION BANNERS (HOVER-ONLY) ---
+const canvases = Array.from(document.querySelectorAll('.sim-banner'));
+const bannerStates = canvases.map(canvas => {
+    const card = canvas.closest('.card');
+    const state = {
+        canvas,
+        ctx: canvas.getContext('2d'),
+        type: canvas.dataset.sim,
+        w: 0,
+        h: 0,
+        trail: [],
+        hovered: false,
+        simTime: 1.2
+    };
+
+    card.addEventListener('mouseenter', () => {
+        state.hovered = true;
+        startLoopIfNeeded();
+    });
+    card.addEventListener('mouseleave', () => {
+        state.hovered = false;
+        stopLoopIfIdle();
+    });
+
+    return state;
+});
+
+function renderBannerFrame(b, t) {
+    if (b.w === 0 || b.h === 0) return;
+    const { ctx, w, h, type } = b;
+    ctx.clearRect(0, 0, w, h);
+    drawGrid(ctx, w, h);
+
+    if (type === 'gauss') drawGauss(ctx, w, h, t);
+    else if (type === 'loop') drawLoop(ctx, w, h, t, b);
+    else if (type === 'pendulum') drawPendulum(ctx, w, h, t);
+}
+
+function resizeBanners() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    bannerStates.forEach(b => {
+        const rect = b.canvas.parentElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        b.w = rect.width;
+        b.h = rect.height;
+        b.canvas.width = Math.round(rect.width * dpr);
+        b.canvas.height = Math.round(rect.height * dpr);
+        b.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Render 1 static preview frame immediately
+        renderBannerFrame(b, b.simTime);
+    });
+}
+
+function resizeAllCanvases() {
+    resizeLorenz();
+    resizeBanners();
+}
+
+function drawGlowDot(ctx, x, y, r, color) {
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function drawGrid(ctx, w, h) {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+    ctx.lineWidth = 1;
+    const step = 22;
+    ctx.beginPath();
+    for (let x = 0; x < w; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+    }
+    for (let y = 0; y < h; y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+    }
+    ctx.stroke();
+}
+
+// 1. Gauss Law / EM Wave Flux Banner
+function drawGauss(ctx, w, h, t) {
+    const cx = w * 0.5;
+    const cy = h * 0.52;
+    const r = Math.min(w, h) * 0.34;
+
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 6) {
+        const y = cy + Math.sin(x * 0.045 - t * 2.6) * 26;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const rays = 12;
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < rays; i++) {
+        const angle = (i / rays) * Math.PI * 2 + t * 0.18;
+        ctx.moveTo(cx + Math.cos(angle) * 14, cy + Math.sin(angle) * 14);
+        ctx.lineTo(cx + Math.cos(angle) * (r + 22), cy + Math.sin(angle) * (r + 22));
+    }
+    ctx.stroke();
+
+    for (let i = 0; i < rays; i++) {
+        const angle = (i / rays) * Math.PI * 2 + t * 0.18;
+        const p = (t * 0.55 + i * 0.17) % 1;
+        const px = cx + Math.cos(angle) * (14 + p * (r + 12));
+        const py = cy + Math.sin(angle) * (14 + p * (r + 12));
+        ctx.fillStyle = `rgba(103, 232, 249, ${1 - p})`;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const pulse = 7 + Math.sin(t * 4) * 1.4;
+    drawGlowDot(ctx, cx, cy, pulse, '#38bdf8');
+
+    ctx.fillStyle = '#06111f';
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('+', cx, cy + 0.5);
+}
+
+// 2. Loop-the-Loop Banner
+function drawLoop(ctx, w, h, t, state) {
+    const baseY = h * 0.82;
+    const loopR = Math.min(w, h) * 0.3;
+    const loopCx = w * 0.54;
+    const loopCy = baseY - loopR;
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.06, h * 0.26);
+    ctx.quadraticCurveTo(w * 0.16, baseY, loopCx, baseY);
+    ctx.lineTo(w * 0.94, baseY);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(loopCx, loopCy, loopR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const cycle = (t * 0.52) % 1;
+    let x, y;
+    if (cycle < 0.24) {
+        const u = cycle / 0.24;
+        const p0 = { x: w * 0.06, y: h * 0.26 };
+        const p1 = { x: w * 0.16, y: baseY };
+        const p2 = { x: loopCx, y: baseY };
+        const inv = 1 - u;
+        x = inv * inv * p0.x + 2 * inv * u * p1.x + u * u * p2.x;
+        y = inv * inv * p0.y + 2 * inv * u * p1.y + u * u * p2.y;
+    } else if (cycle < 0.82) {
+        const u = (cycle - 0.24) / 0.58;
+        const theta = Math.PI / 2 - u * Math.PI * 2;
+        x = loopCx + Math.cos(theta) * loopR;
+        y = loopCy + Math.sin(theta) * loopR;
+    } else {
+        const u = (cycle - 0.82) / 0.18;
+        x = loopCx + u * (w * 0.94 - loopCx);
+        y = baseY;
+    }
+
+    if (cycle < 0.03) state.trail.length = 0;
+    state.trail.push({ x, y });
+    if (state.trail.length > 16) state.trail.shift();
+
+    for (let i = 1; i < state.trail.length; i++) {
+        const a = i / state.trail.length;
+        ctx.strokeStyle = `rgba(103, 232, 249, ${a * 0.65})`;
+        ctx.lineWidth = a * 4;
+        ctx.beginPath();
+        ctx.moveTo(state.trail[i - 1].x, state.trail[i - 1].y);
+        ctx.lineTo(state.trail[i].x, state.trail[i].y);
+        ctx.stroke();
+    }
+
+    drawGlowDot(ctx, x, y, 5.5, '#67e8f9');
+}
+
+// 3. Pendulum in Turning Car Banner
+function drawPendulum(ctx, w, h, t) {
+    const cx = w * 0.5;
+    const roadY = h * 0.84;
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.1, roadY);
+    ctx.lineTo(w * 0.9, roadY);
+    ctx.stroke();
+
+    const carW = Math.min(w * 0.48, 155);
+    const carH = h * 0.54;
+    const carX = cx - carW / 2;
+    const carY = roadY - carH - 8;
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.07)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(carX, carY, carW, carH, [16, 16, 6, 6]);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(carX + 12, roadY - 12, 20, 12);
+    ctx.fillRect(carX + carW - 32, roadY - 12, 20, 12);
+
+    const pivotX = cx;
+    const pivotY = carY + 5;
+    const L = carH * 0.66;
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY);
+    ctx.lineTo(pivotX, pivotY + L + 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const angle = 0.42 + Math.sin(t * 3.1) * 0.12;
+    const bobX = pivotX + Math.sin(angle) * L;
+    const bobY = pivotY + Math.cos(angle) * L;
+
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, 22, Math.PI / 2 - angle, Math.PI / 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#67e8f9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY);
+    ctx.lineTo(bobX, bobY);
+    ctx.stroke();
+
+    const arrowY = carY + carH * 0.5;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(carX - 10, arrowY);
+    ctx.lineTo(carX - 34, arrowY);
+    ctx.lineTo(carX - 28, arrowY - 5);
+    ctx.moveTo(carX - 34, arrowY);
+    ctx.lineTo(carX - 28, arrowY + 5);
+    ctx.stroke();
+
+    drawGlowDot(ctx, bobX, bobY, 6.5, '#38bdf8');
+}
+
+function animateAll(now) {
+    if (!isAnythingHovered()) {
+        rafId = null;
+        return;
+    }
+
+    rafId = requestAnimationFrame(animateAll);
+
+    const delta = now - lastFrame;
+    if (document.hidden || delta < FRAME_INTERVAL) return;
+    lastFrame = now;
+    const dt = delta * 0.001;
+
+    if (heroHovered) {
+        drawLorenz(true);
+    }
+
+    bannerStates.forEach(b => {
+        if (b.hovered) {
+            b.simTime += dt;
+            renderBannerFrame(b, b.simTime);
+        }
+    });
+}
+
+window.addEventListener('resize', resizeAllCanvases);
+resizeAllCanvases();
+</script>
+
+</body>
+</html>
