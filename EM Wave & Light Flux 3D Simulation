@@ -1,0 +1,1721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EM Wave &amp; Light Flux 3D Simulation</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        html, body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #020617;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom slim scrollbars for sidebar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(71, 85, 105, 0.8);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 1);
+        }
+        /* Custom range slider styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 9999px;
+            background: #1e293b;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+            transition: transform 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type="range"].amber-thumb::-webkit-slider-thumb {
+            background: #fbbf24;
+            box-shadow: 0 0 8px rgba(251, 191, 36, 0.6);
+        }
+        /* Floating 3D-projected HTML labels */
+        .scene-label {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+            will-change: transform;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen w-full flex flex-col lg:flex-row lg:h-screen lg:overflow-hidden">
+
+    <!-- ===================================================================== -->
+    <!-- LEFT / MAIN: 3D INTERACTIVE VIEWPORT                                  -->
+    <!-- ===================================================================== -->
+    <main class="relative w-full h-[62vh] sm:h-[66vh] lg:h-full lg:flex-1 bg-slate-950 overflow-hidden select-none">
+        <!-- Three.js Canvas Mount -->
+        <div id="canvas-container" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+        <!-- 3D Projected HTML Labels Overlay -->
+        <div id="labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden z-10">
+            <div id="lbl-bulb" class="scene-label bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-semibold px-2 py-0.5 rounded-full backdrop-blur-sm">
+                Bulb (EM Source)
+            </div>
+            <div id="lbl-north" class="scene-label text-[11px] font-bold tracking-wider text-sky-400/90 bg-slate-900/75 px-1.5 py-0.5 rounded-md border border-sky-500/30">
+                N (0°)
+            </div>
+            <div id="lbl-east" class="scene-label text-[11px] font-bold tracking-wider text-amber-400/90 bg-slate-900/75 px-1.5 py-0.5 rounded-md border border-amber-500/30">
+                E (90°)
+            </div>
+            <div id="lbl-area" class="scene-label text-xs font-bold text-sky-300 bg-slate-900/80 border border-sky-400/50 px-1.5 py-0.5 rounded-md">
+                A&#x20D7;
+            </div>
+            <div id="lbl-theta-top" class="scene-label text-xs font-semibold text-rose-400">θ</div>
+            <div id="lbl-theta-bot" class="scene-label text-xs font-semibold text-rose-400">θ</div>
+            <div id="lbl-gamma" class="scene-label text-xs font-semibold text-emerald-400">γ</div>
+        </div>
+
+        <!-- Top-Left Title & Quick Status Badge -->
+        <div class="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 pointer-events-none max-w-[65%]">
+            <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2 shadow-lg pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                    <h1 class="text-xs sm:text-sm font-bold tracking-tight text-slate-100">
+                        EM Wave &amp; Light Flux 3D Simulation
+                    </h1>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5 hidden sm:block">
+                    Drag to orbit · Scroll to zoom · Adjust θ &amp; bulb angle α (N → E)
+                </p>
+            </div>
+        </div>
+
+        <!-- Top-Right Camera Preset Buttons -->
+        <div class="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex flex-wrap justify-end gap-1.5">
+            <button id="btn-cam-3d" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/50 hover:bg-sky-500/30 transition shadow-sm">
+                3D View
+            </button>
+            <button id="btn-cam-xy" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700 hover:bg-slate-800 transition shadow-sm">
+                Front / XY
+            </button>
+            <button id="btn-cam-top" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700 hover:bg-slate-800 transition shadow-sm">
+                Top View
+            </button>
+            <button id="btn-toggle-proj" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-orange-500/20 text-orange-300 border border-orange-400/50 hover:bg-orange-500/30 transition shadow-sm">
+                Projection: ON
+            </button>
+        </div>
+
+        <!-- Bottom-Left Temperature Colorbar Legend & Ray Legend -->
+        <div class="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 flex flex-col gap-2 pointer-events-none">
+            <!-- Temperature Colorbar Legend with Live Marker -->
+            <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-2 shadow-lg pointer-events-auto w-60 sm:w-64">
+                <div class="flex items-center justify-between text-[10px] font-semibold text-slate-300 mb-1.5">
+                    <span id="cbar-title">Flux Intensity (W/m²)</span>
+                    <span class="text-slate-400 mono">Temp Bar</span>
+                </div>
+                <div class="relative h-3 w-full rounded-full border border-slate-700/80" style="background: linear-gradient(90deg, #0b132b 0%, #1e3a8a 20%, #7e22ce 40%, #dc2626 60%, #f97316 80%, #facc15 92%, #fef9c3 100%);">
+                    <div id="cbar-marker" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-4 rounded-sm bg-white border border-slate-950 shadow-[0_0_8px_rgba(255,255,255,0.95)] transition-all duration-100" style="left: 50%;"></div>
+                </div>
+                <div class="flex justify-between mono text-[10px] text-slate-400 mt-1">
+                    <span id="cbar-min">0.00 W/m²</span>
+                    <span id="cbar-mid">0.28</span>
+                    <span id="cbar-max">0.55+ W/m²</span>
+                </div>
+            </div>
+
+            <!-- Compact Vector Legend -->
+            <div class="hidden sm:flex items-center gap-3 bg-slate-900/80 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-1.5 text-[11px] text-slate-300 shadow-lg pointer-events-auto">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-sky-400 inline-block"></span>Area A&#x20D7;</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-cyan-300 inline-block"></span>E&#x20D7; Wave</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-rose-400 inline-block"></span>Ref θ</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-emerald-400 inline-block"></span>Incidence γ</span>
+            </div>
+        </div>
+
+        <!-- Bottom-Right Light Intensity & Flux HUD Box -->
+        <div id="lbl-gauge-badge" class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 bg-slate-900/90 backdrop-blur-md border border-orange-500/50 rounded-xl px-3 py-2 shadow-xl text-left pointer-events-auto">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-orange-300 mb-0.5">
+                Bottom Light Intensity &amp; Flux
+            </div>
+            <div class="flex items-center gap-3 mono text-[11px]">
+                <div><span class="text-slate-400">Flux Φ:</span> <span id="badge-flux" class="text-amber-300 font-bold">0.000 W</span></div>
+                <div><span class="text-slate-400">E<sub>rms</sub>:</span> <span id="badge-erms" class="text-cyan-300 font-bold">0.0 V/m</span></div>
+            </div>
+            <div class="mono text-[11px] mt-0.5">
+                <span class="text-slate-400">Avg Intensity:</span> <span id="badge-intensity" class="text-orange-300 font-bold">0.00 W/m²</span>
+            </div>
+        </div>
+
+        <!-- Inline Non-Blocking Error Banner (hidden unless WebGL fails) -->
+        <div id="error-banner" class="hidden absolute inset-x-4 top-16 z-30 bg-rose-950/90 border border-rose-500/60 text-rose-100 text-xs rounded-xl px-4 py-3 shadow-xl"></div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- RIGHT SIDEBAR: CONTROLS, TELEMETRY & LIVE GRAPH                       -->
+    <!-- ===================================================================== -->
+    <aside class="w-full lg:w-[390px] xl:w-[410px] bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col lg:h-full lg:overflow-y-auto p-4 gap-4">
+
+        <!-- 1. Primary Geometry Controls -->
+        <section class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Geometry &amp; Source</h2>
+                <button id="btn-reset" type="button" class="text-[11px] font-medium text-sky-400 hover:text-sky-300 px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20 transition">
+                    Reset Defaults
+                </button>
+            </div>
+
+            <!-- Window Tilt Angle Theta -->
+            <div>
+                <div class="flex justify-between items-center text-xs mb-1">
+                    <label for="slider-theta" class="text-slate-300 font-medium">Window Tilt Angle (<span class="text-rose-400 font-bold">θ</span>)</label>
+                    <span id="val-theta" class="mono font-bold text-rose-300">30°</span>
+                </div>
+                <input id="slider-theta" type="range" min="0" max="90" step="1" value="30" class="w-full" />
+                <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+                    <span>0° (Flat)</span>
+                    <span>45°</span>
+                    <span>90° (Vertical)</span>
+                </div>
+            </div>
+
+            <!-- Bulb Angular Position Alpha (North to East) -->
+            <div>
+                <div class="flex justify-between items-center text-xs mb-1">
+                    <label for="slider-alpha" class="text-slate-300 font-medium">Bulb Position (<span class="text-amber-400 font-bold">α</span>: N → E)</label>
+                    <span id="val-alpha" class="mono font-bold text-amber-300">0° (North)</span>
+                </div>
+                <input id="slider-alpha" type="range" min="0" max="90" step="1" value="0" class="w-full amber-thumb" />
+                <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+                    <span>0° North (Overhead)</span>
+                    <span>45° NE</span>
+                    <span>90° East</span>
+                </div>
+            </div>
+
+            <!-- Distance R, Power P, Area A -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3 pt-1 border-t border-slate-800/80">
+                <!-- Bulb Distance R -->
+                <div>
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <label for="slider-radius" class="text-slate-400">Bulb Distance (R)</label>
+                        <span id="val-radius" class="mono text-slate-200 font-semibold">4.0 m</span>
+                    </div>
+                    <input id="slider-radius" type="range" min="2.2" max="7.0" step="0.1" value="4.0" class="w-full" />
+                </div>
+
+                <!-- Bulb Power P -->
+                <div>
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <label for="slider-power" class="text-slate-400">Bulb Power (P)</label>
+                        <span id="val-power" class="mono text-slate-200 font-semibold">100 W</span>
+                    </div>
+                    <input id="slider-power" type="range" min="10" max="300" step="5" value="100" class="w-full amber-thumb" />
+                </div>
+
+                <!-- Window Area A -->
+                <div>
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <label for="slider-area" class="text-slate-400">Window Area (A)</label>
+                        <span id="val-area" class="mono text-slate-200 font-semibold">2.0 m²</span>
+                    </div>
+                    <input id="slider-area" type="range" min="0.5" max="5.0" step="0.1" value="2.0" class="w-full" />
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Visual & Animation Controls -->
+        <section class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Visuals &amp; Auto-Sweep</h2>
+                <span class="text-[10px] text-slate-500">Real-time EM</span>
+            </div>
+
+            <!-- Window Surface Heatmap Mode -->
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-slate-400">Window Surface Map:</span>
+                <div class="flex bg-slate-900 border border-slate-700/80 rounded-lg p-0.5 text-[11px]">
+                    <button id="btn-map-flux" type="button" class="px-2.5 py-1 rounded-md font-medium bg-orange-500/25 text-orange-300 border border-orange-400/40 transition">
+                        Flux (W/m²)
+                    </button>
+                    <button id="btn-map-efield" type="button" class="px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
+                        |E| (V/m)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Visual Toggles -->
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <label class="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-2 cursor-pointer hover:border-slate-700 transition">
+                    <input id="chk-wavefronts" type="checkbox" checked class="accent-sky-400 rounded" />
+                    <span class="text-slate-300">EM Wavefronts</span>
+                </label>
+                <label class="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-2 cursor-pointer hover:border-slate-700 transition">
+                    <input id="chk-transverse" type="checkbox" checked class="accent-cyan-400 rounded" />
+                    <span class="text-slate-300">Transverse E&#x20D7; Wave</span>
+                </label>
+                <label class="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-2 cursor-pointer hover:border-slate-700 transition">
+                    <input id="chk-rays" type="checkbox" checked class="accent-amber-400 rounded" />
+                    <span class="text-slate-300">Radial Rays</span>
+                </label>
+                <label class="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-2 cursor-pointer hover:border-slate-700 transition">
+                    <input id="chk-labels" type="checkbox" checked class="accent-emerald-400 rounded" />
+                    <span class="text-slate-300">3D Labels</span>
+                </label>
+                <label class="col-span-2 flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-2 cursor-pointer hover:border-slate-700 transition">
+                    <input id="chk-projection" type="checkbox" checked class="accent-orange-400 rounded" />
+                    <span class="text-slate-300">Bottom Projection (Thermal Shadow)</span>
+                </label>
+            </div>
+
+            <!-- Auto-Sweep Controls -->
+            <div class="flex items-center gap-2 pt-1 border-t border-slate-800/80">
+                <button id="btn-sweep-toggle" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40 hover:bg-sky-500/30 transition">
+                    ▶ Start Auto-Sweep
+                </button>
+                <select id="sel-sweep-target" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:border-sky-400">
+                    <option value="theta">Sweep θ</option>
+                    <option value="alpha">Sweep α (N→E)</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- 3. Live Physics Readouts -->
+        <section class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">EM Field &amp; Flux Telemetry</h2>
+                <span id="badge-peak" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                    PEAK FLUX (θ = α)
+                </span>
+            </div>
+
+            <!-- Highlight Cards -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-slate-900/90 border border-orange-500/30 rounded-xl p-2.5">
+                    <div class="text-[10px] uppercase tracking-wider text-orange-300/90 font-semibold">Exact Flux (Φ)</div>
+                    <div id="read-exact-flux" class="mono text-lg font-bold text-amber-300 mt-0.5">0.000 W</div>
+                    <div class="text-[10px] text-slate-500">16×16 surface integral</div>
+                </div>
+                <div class="bg-slate-900/90 border border-cyan-500/30 rounded-xl p-2.5">
+                    <div class="text-[10px] uppercase tracking-wider text-cyan-300/90 font-semibold">Electric Field (E<sub>rms</sub>)</div>
+                    <div id="read-erms" class="mono text-lg font-bold text-cyan-300 mt-0.5">0.0 V/m</div>
+                    <div class="text-[10px] text-slate-500">Peak E<sub>0</sub>: <span id="read-e0" class="mono text-slate-300">0.0 V/m</span></div>
+                </div>
+            </div>
+
+            <!-- Detailed Physics Metrics -->
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-1 border-t border-slate-800/80">
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Far-Field Φ:</span>
+                    <span id="read-far-flux" class="mono text-slate-200 font-semibold">0.000 W</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Incidence γ:</span>
+                    <span id="read-gamma" class="mono text-emerald-300 font-semibold">30°</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Intensity I<sub>0</sub>:</span>
+                    <span id="read-intensity" class="mono text-slate-200 font-semibold">0.00 W/m²</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">cos(γ):</span>
+                    <span id="read-cos" class="mono text-slate-200 font-semibold">0.866</span>
+                </div>
+            </div>
+
+            <!-- Formula Bar -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-400 mono leading-relaxed">
+                Φ = I·A·cos(θ − α) &nbsp;|&nbsp; I = P / (4πR²)<br />
+                E<sub>rms</sub> = √(I · Z<sub>0</sub>), &nbsp; Z<sub>0</sub> ≈ 376.73 Ω
+            </div>
+        </section>
+
+        <!-- 4. Live 2D Graph: Flux vs Window Angle Theta -->
+        <section class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Flux Φ vs. Window Tilt θ</h2>
+                <span class="text-[10px] text-slate-400 mono">Peak at θ = α</span>
+            </div>
+            <div class="w-full h-36 bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden relative">
+                <canvas id="flux-graph" class="w-full h-full block"></canvas>
+            </div>
+        </section>
+    </aside>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN SIMULATION SCRIPT                                                -->
+    <!-- ===================================================================== -->
+    <script>
+        // =========================================================================
+        // 1. GLOBAL STATE & PHYSICAL CONSTANTS
+        // =========================================================================
+        const Z0 = 376.730313668; // Impedance of free space (Ohms)
+        const DEG2RAD = Math.PI / 180;
+        const RAD2DEG = 180 / Math.PI;
+
+        const state = {
+            thetaDeg: 30,          // Window tilt angle from horizontal (0..90 deg)
+            alphaDeg: 0,           // Bulb position from North/overhead (0 deg) to East (90 deg)
+            radius: 4.0,           // Bulb distance from window center (m)
+            power: 100,            // Bulb radiated power (W)
+            area: 2.0,             // Window area (m^2)
+            floorY: -1.85,         // Vertical Y coordinate of the bottom intensity plate
+            surfaceMapMode: 'flux',// 'flux' (W/m^2) or 'efield' (V/m)
+            showWavefronts: true,
+            showTransverseWave: true,
+            showRadialRays: true,
+            showLabels: true,
+            showBottomProjection: true,
+            autoSweep: false,
+            sweepTarget: 'theta',
+            sweepDir: 1
+        };
+
+        // Anchor positions in 3D space for floating HTML labels
+        const labelAnchors = {
+            bulb: new THREE.Vector3(),
+            north: new THREE.Vector3(),
+            east: new THREE.Vector3(),
+            area: new THREE.Vector3(),
+            thetaTop: new THREE.Vector3(),
+            thetaBot: new THREE.Vector3(),
+            gamma: new THREE.Vector3(),
+            gaugeBadge: new THREE.Vector3()
+        };
+
+        // =========================================================================
+        // 2. PHYSICS ENGINE & TEMPERATURE COLOR BAR
+        // =========================================================================
+
+        /**
+         * Returns window width (along tilted axis) and depth (along Z) for given area A.
+         * Uses a clean 4:3 rectangular aspect ratio.
+         */
+        function getWindowDims(areaVal = state.area) {
+            const aspect = 1.35;
+            const width = Math.sqrt(areaVal * aspect);
+            const depth = areaVal / width;
+            return { width, depth };
+        }
+
+        /**
+         * Computes bulb 3D position for angle alpha (0° = North/+Y, 90° = East/+X) at distance R.
+         */
+        function getBulbPosition(alphaDeg = state.alphaDeg, radius = state.radius) {
+            const a = alphaDeg * DEG2RAD;
+            return new THREE.Vector3(
+                radius * Math.sin(a),
+                radius * Math.cos(a),
+                0
+            );
+        }
+
+        /**
+         * Computes far-field textbook flux and exact 16x16 numerical surface integral.
+         */
+        function computePhysics(thetaDeg, alphaDeg, radius, power, area, includeGrid = false) {
+            const tRad = thetaDeg * DEG2RAD;
+            const aRad = alphaDeg * DEG2RAD;
+            const gammaDeg = Math.abs(thetaDeg - alphaDeg);
+            const gammaRad = gammaDeg * DEG2RAD;
+
+            // Far-field intensity at window center
+            const intensityCenter = power / (4 * Math.PI * radius * radius);
+            const cosGamma = Math.max(0, Math.cos(gammaRad));
+            const farFieldFlux = intensityCenter * area * cosGamma;
+
+            // RMS and Peak Electric Field at window center
+            const eRmsCenter = Math.sqrt(intensityCenter * Z0);
+            const ePeakCenter = eRmsCenter * Math.SQRT2;
+
+            // Exact 16x16 numerical surface integration over the tilted window
+            const N = 16;
+            const { width, depth } = getWindowDims(area);
+            const dA = (width / N) * (depth / N);
+
+            // Window unit normal n = (sin(theta), cos(theta), 0)
+            const nx = Math.sin(tRad);
+            const ny = Math.cos(tRad);
+
+            // Tangent along window width u = (cos(theta), -sin(theta), 0)
+            const ux = Math.cos(tRad);
+            const uy = -Math.sin(tRad);
+
+            // Bulb coordinates
+            const bx = radius * Math.sin(aRad);
+            const by = radius * Math.cos(aRad);
+            const bz = 0;
+
+            let exactFlux = 0;
+            const gridFlux = includeGrid ? new Float32Array(N * N) : null;
+            const gridEField = includeGrid ? new Float32Array(N * N) : null;
+
+            for (let j = 0; j < N; j++) {
+                // Local Z coordinate across depth
+                const vz = ((j + 0.5) / N - 0.5) * depth;
+                for (let i = 0; i < N; i++) {
+                    // Local U coordinate across width
+                    const vu = ((i + 0.5) / N - 0.5) * width;
+                    const px = vu * ux;
+                    const py = vu * uy;
+                    const pz = vz;
+
+                    // Vector from surface element to bulb
+                    const rx = bx - px;
+                    const ry = by - py;
+                    const rz = bz - pz;
+                    const distSq = rx * rx + ry * ry + rz * rz;
+                    const dist = Math.sqrt(distSq);
+
+                    // Cosine of local incidence angle: (r_hat . n_hat)
+                    const dot = (rx * nx + ry * ny) / dist;
+                    const localIntensity = power / (4 * Math.PI * distSq);
+                    const localFluxDensity = dot > 0 ? localIntensity * dot : 0;
+
+                    exactFlux += localFluxDensity * dA;
+
+                    if (includeGrid) {
+                        const idx = j * N + i;
+                        gridFlux[idx] = localFluxDensity;
+                        gridEField[idx] = dot > 0 ? Math.sqrt(localIntensity * Z0) : 0;
+                    }
+                }
+            }
+
+            return {
+                gammaDeg,
+                cosGamma,
+                intensityCenter,
+                farFieldFlux,
+                exactFlux,
+                eRmsCenter,
+                ePeakCenter,
+                gridFlux,
+                gridEField
+            };
+        }
+
+        /**
+         * Temperature Color Bar Ramp:
+         * Cold Dark Navy -> Deep Blue -> Purple -> Red -> Orange -> Bright Yellow -> White-Hot
+         */
+        function sampleColorRamp(t) {
+            const clamped = Math.max(0, Math.min(1, t));
+            const stops = [
+                { p: 0.00, r: 11,  g: 19,  b: 43  }, // #0b132b (cold dark navy)
+                { p: 0.20, r: 30,  g: 58,  b: 138 }, // #1e3a8a (deep blue)
+                { p: 0.40, r: 126, g: 34,  b: 206 }, // #7e22ce (purple)
+                { p: 0.60, r: 220, g: 38,  b: 38  }, // #dc2626 (red)
+                { p: 0.80, r: 249, g: 115, b: 22  }, // #f97316 (orange)
+                { p: 0.92, r: 250, g: 204, b: 21  }, // #facc15 (bright yellow)
+                { p: 1.00, r: 254, g: 249, b: 195 }  // #fef9c3 (white-hot)
+            ];
+            for (let i = 0; i < stops.length - 1; i++) {
+                const a = stops[i];
+                const b = stops[i + 1];
+                if (clamped >= a.p && clamped <= b.p) {
+                    const f = (clamped - a.p) / (b.p - a.p);
+                    return [
+                        Math.round(a.r + (b.r - a.r) * f),
+                        Math.round(a.g + (b.g - a.g) * f),
+                        Math.round(a.b + (b.b - a.b) * f)
+                    ];
+                }
+            }
+            return [254, 249, 195];
+        }
+
+        // =========================================================================
+        // 3. THREE.JS SCENE SETUP & BUILDERS
+        // =========================================================================
+        let scene, camera, renderer, controls, container;
+
+        // Scene Object Groups & References
+        let bulbGroup, bulbMesh, bulbHalo, bulbLight;
+        let radialRaysLines;
+        let hitRaysGroup;
+        let waveShells = [];
+        let trackArcLine;
+        let windowGroup, windowGlass, windowFrameGroup;
+        let heatmapCanvas, heatmapCtx, heatmapTexture;
+        let floorHeatmapCanvas, floorHeatmapCtx, floorHeatmapTexture;
+        let areaArrow;
+        let refLinesGroup;
+        let transverseWaveGroup, eWaveArrows = [], eWaveEnvelopeLine;
+        let intensityPlateGroup, intensityPlateMesh, intensityGlowMesh, intensityPlateBorder, intensityGlowMat;
+        let currentPhysics = null;
+        let clock = new THREE.Clock();
+
+        function initThree() {
+            container = document.getElementById('canvas-container');
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || 500;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x020617);
+            scene.fog = new THREE.FogExp2(0x020617, 0.022);
+
+            camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
+            camera.position.set(5.4, 3.6, 7.6);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls for smooth mouse/touch camera manipulation
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.07;
+            controls.minDistance = 2.5;
+            controls.maxDistance = 22;
+            controls.target.set(0.4, 0.5, 0);
+
+            // Lighting
+            scene.add(new THREE.AmbientLight(0x94a3b8, 0.65));
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.55);
+            dirLight.position.set(5, 10, 7);
+            scene.add(dirLight);
+
+            // Subtle Floor Reference Grid
+            const floorGrid = new THREE.GridHelper(18, 36, 0x1e293b, 0x0f172a);
+            floorGrid.position.y = state.floorY - 0.01;
+            scene.add(floorGrid);
+
+            // Build Dynamic Scene Elements
+            buildBulbSystem();
+            buildWindowSystem();
+            buildReferenceGroups();
+            buildTransverseEMWave();
+            buildIntensityPlate();
+
+            // Initial Geometry & Physics Sync
+            updateSceneGeometry();
+        }
+
+        // -------------------------------------------------------------------------
+        // Build Bulb, Radial Emission Rays, and Expanding Spherical EM Wavefronts
+        // -------------------------------------------------------------------------
+        function buildBulbSystem() {
+            bulbGroup = new THREE.Group();
+            scene.add(bulbGroup);
+
+            // Glowing Bulb Core
+            const bulbGeo = new THREE.SphereGeometry(0.32, 32, 24);
+            const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            bulbMesh = new THREE.Mesh(bulbGeo, bulbMat);
+            bulbGroup.add(bulbMesh);
+
+            // Outer Warm Halo
+            const haloGeo = new THREE.SphereGeometry(0.48, 28, 20);
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0xf59e0b,
+                transparent: true,
+                opacity: 0.25
+            });
+            bulbHalo = new THREE.Mesh(haloGeo, haloMat);
+            bulbGroup.add(bulbHalo);
+
+            // Equatorial Ring Accent (matches user's sketch)
+            const eqGeo = new THREE.RingGeometry(0.33, 0.35, 48);
+            eqGeo.rotateX(Math.PI / 2);
+            const eqMat = new THREE.MeshBasicMaterial({
+                color: 0xea580c,
+                side: THREE.DoubleSide
+            });
+            bulbGroup.add(new THREE.Mesh(eqGeo, eqMat));
+
+            // Dynamic Point Light
+            bulbLight = new THREE.PointLight(0xfde047, 1.8, 20);
+            bulbGroup.add(bulbLight);
+
+            // Radial Blue EM Emission Rays (3D Fibonacci Sphere Distribution)
+            const rayCount = 46;
+            const rayPositions = [];
+            const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+            for (let i = 0; i < rayCount; i++) {
+                const y = 1 - (i / (rayCount - 1)) * 2;
+                const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
+                const phi = goldenAngle * i;
+                const dx = Math.cos(phi) * rAtY;
+                const dz = Math.sin(phi) * rAtY;
+                rayPositions.push(dx * 0.34, y * 0.34, dz * 0.34);
+                rayPositions.push(dx * 1.15, y * 1.15, dz * 1.15);
+            }
+            const rayGeo = new THREE.BufferGeometry();
+            rayGeo.setAttribute('position', new THREE.Float32BufferAttribute(rayPositions, 3));
+            const rayMat = new THREE.LineBasicMaterial({
+                color: 0x3b82f6,
+                transparent: true,
+                opacity: 0.6
+            });
+            radialRaysLines = new THREE.LineSegments(rayGeo, rayMat);
+            bulbGroup.add(radialRaysLines);
+
+            // Expanding Spherical EM Wavefronts
+            waveShells = [];
+            for (let i = 0; i < 4; i++) {
+                const shellGeo = new THREE.SphereGeometry(1, 24, 16);
+                const shellMat = new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    wireframe: true,
+                    transparent: true,
+                    opacity: 0.14
+                });
+                const shell = new THREE.Mesh(shellGeo, shellMat);
+                shell.userData.phase = i / 4;
+                bulbGroup.add(shell);
+                waveShells.push(shell);
+            }
+        }
+
+        // -------------------------------------------------------------------------
+        // Build Tilted Window with 16x16 Live Temperature-Mapped Surface Heatmap
+        // -------------------------------------------------------------------------
+        function buildWindowSystem() {
+            windowGroup = new THREE.Group();
+            scene.add(windowGroup);
+
+            // Offscreen 16x16 Canvas Texture for the Window Heatmap
+            heatmapCanvas = document.createElement('canvas');
+            heatmapCanvas.width = 16;
+            heatmapCanvas.height = 16;
+            heatmapCtx = heatmapCanvas.getContext('2d');
+            heatmapTexture = new THREE.CanvasTexture(heatmapCanvas);
+            heatmapTexture.magFilter = THREE.LinearFilter;
+            heatmapTexture.minFilter = THREE.LinearFilter;
+
+            // Window Surface Plane (lies in XZ when theta = 0, normal = +Y)
+            const glassGeo = new THREE.PlaneGeometry(1, 1);
+            glassGeo.rotateX(-Math.PI / 2);
+            const glassMat = new THREE.MeshBasicMaterial({
+                map: heatmapTexture,
+                transparent: true,
+                opacity: 0.92,
+                side: THREE.DoubleSide
+            });
+            windowGlass = new THREE.Mesh(glassGeo, glassMat);
+            windowGroup.add(windowGlass);
+
+            // Window Perimeter Frame (built dynamically in updateSceneGeometry)
+            windowFrameGroup = new THREE.Group();
+            windowGroup.add(windowFrameGroup);
+
+            // Area Normal Vector A_vec (on the bottom side of the window)
+            areaArrow = new THREE.ArrowHelper(
+                new THREE.Vector3(0, -1, 0),
+                new THREE.Vector3(0, 0, 0),
+                1.8,
+                0x38bdf8,
+                0.32,
+                0.18
+            );
+            windowGroup.add(areaArrow);
+        }
+
+        // -------------------------------------------------------------------------
+        // Build Dynamic Reference Lines, Angle Arcs & Hit Rays Container
+        // -------------------------------------------------------------------------
+        function buildReferenceGroups() {
+            refLinesGroup = new THREE.Group();
+            scene.add(refLinesGroup);
+
+            hitRaysGroup = new THREE.Group();
+            scene.add(hitRaysGroup);
+        }
+
+        // -------------------------------------------------------------------------
+        // Build Animated Transverse Electric Field (E) Wave Along Central Ray
+        // -------------------------------------------------------------------------
+        function buildTransverseEMWave() {
+            transverseWaveGroup = new THREE.Group();
+            scene.add(transverseWaveGroup);
+
+            const arrowCount = 22;
+            eWaveArrows = [];
+            for (let i = 0; i < arrowCount; i++) {
+                const arrow = new THREE.ArrowHelper(
+                    new THREE.Vector3(0, 0, 1),
+                    new THREE.Vector3(0, 0, 0),
+                    0.3,
+                    0x22d3ee,
+                    0.11,
+                    0.07
+                );
+                transverseWaveGroup.add(arrow);
+                eWaveArrows.push(arrow);
+            }
+
+            // Sinusoidal Envelope Line
+            const envPoints = new Array(64).fill(0).map(() => new THREE.Vector3());
+            const envGeo = new THREE.BufferGeometry().setFromPoints(envPoints);
+            const envMat = new THREE.LineBasicMaterial({
+                color: 0x67e8f9,
+                transparent: true,
+                opacity: 0.9
+            });
+            eWaveEnvelopeLine = new THREE.Line(envGeo, envMat);
+            transverseWaveGroup.add(eWaveEnvelopeLine);
+        }
+
+        // -------------------------------------------------------------------------
+        // Build Bottom Thermal Light Intensity Plate (Temperature Color Bar)
+        // -------------------------------------------------------------------------
+        function buildIntensityPlate() {
+            intensityPlateGroup = new THREE.Group();
+            intensityPlateGroup.position.set(0, state.floorY, 0);
+            scene.add(intensityPlateGroup);
+
+            // Dedicated 16x16 Thermal Texture for the Bottom Light Intensity Plate
+            floorHeatmapCanvas = document.createElement('canvas');
+            floorHeatmapCanvas.width = 16;
+            floorHeatmapCanvas.height = 16;
+            floorHeatmapCtx = floorHeatmapCanvas.getContext('2d');
+            floorHeatmapTexture = new THREE.CanvasTexture(floorHeatmapCanvas);
+            floorHeatmapTexture.magFilter = THREE.LinearFilter;
+            floorHeatmapTexture.minFilter = THREE.LinearFilter;
+
+            // Main Thermal Light Intensity Surface
+            const plateGeo = new THREE.PlaneGeometry(1, 1);
+            plateGeo.rotateX(-Math.PI / 2);
+            const plateMat = new THREE.MeshBasicMaterial({
+                map: floorHeatmapTexture,
+                transparent: true,
+                opacity: 0.95,
+                side: THREE.DoubleSide
+            });
+            intensityPlateMesh = new THREE.Mesh(plateGeo, plateMat);
+            intensityPlateMesh.position.y = 0.03;
+            intensityPlateGroup.add(intensityPlateMesh);
+
+            // Glowing Thermal Halo Pad Beneath the Plate
+            const glowGeo = new THREE.PlaneGeometry(1, 1);
+            glowGeo.rotateX(-Math.PI / 2);
+            intensityGlowMat = new THREE.MeshBasicMaterial({
+                color: 0xf97316,
+                transparent: true,
+                opacity: 0.22,
+                side: THREE.DoubleSide
+            });
+            intensityGlowMesh = new THREE.Mesh(glowGeo, intensityGlowMat);
+            intensityGlowMesh.position.y = 0.015;
+            intensityPlateGroup.add(intensityGlowMesh);
+
+            // Crisp Illuminated Frame Border (4-corner closed loop updated dynamically)
+            const borderPts = [
+                new THREE.Vector3(-0.5, 0.035, -0.5),
+                new THREE.Vector3( 0.5, 0.035, -0.5),
+                new THREE.Vector3( 0.5, 0.035,  0.5),
+                new THREE.Vector3(-0.5, 0.035,  0.5)
+            ];
+            const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+            const borderMat = new THREE.LineBasicMaterial({
+                color: 0xfacc15,
+                transparent: true,
+                opacity: 0.85
+            });
+            intensityPlateBorder = new THREE.LineLoop(borderGeo, borderMat);
+            intensityPlateGroup.add(intensityPlateBorder);
+        }
+
+        // =========================================================================
+        // 4. GEOMETRY, HEATMAP & THERMAL PLATE UPDATES
+        // =========================================================================
+
+        /** Helper to dispose children of a Three.js Group before rebuilding */
+        function clearGroup(group) {
+            while (group.children.length > 0) {
+                const child = group.children[0];
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                    else child.material.dispose();
+                }
+                group.remove(child);
+            }
+        }
+
+        /** Helper to create a dashed line between two 3D points */
+        function makeDashedLine(p1, p2, color, dashSize = 0.14, gapSize = 0.1) {
+            const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+            const mat = new THREE.LineDashedMaterial({
+                color,
+                dashSize,
+                gapSize,
+                transparent: true,
+                opacity: 0.85
+            });
+            const line = new THREE.Line(geo, mat);
+            line.computeLineDistances();
+            return line;
+        }
+
+        /** Helper to create an arc in the XY plane centered at origin */
+        function makeXYArc(center, radius, startAngleFromPosY, endAngleFromPosY, color) {
+            const pts = [];
+            const segs = 28;
+            for (let i = 0; i <= segs; i++) {
+                const f = i / segs;
+                const ang = startAngleFromPosY + (endAngleFromPosY - startAngleFromPosY) * f;
+                pts.push(new THREE.Vector3(
+                    center.x + radius * Math.sin(ang),
+                    center.y + radius * Math.cos(ang),
+                    center.z
+                ));
+            }
+            const geo = new THREE.BufferGeometry().setFromPoints(pts);
+            const mat = new THREE.LineBasicMaterial({ color });
+            return new THREE.Line(geo, mat);
+        }
+
+        /**
+         * Projects a 3D window corner onto the floor plane (y = floorY) along the ray
+         * from the bulb, mimicking how a moving sun casts a moving & stretching shadow.
+         */
+        function projectCornerToFloor(bulbPos, corner, floorY) {
+            const dx = corner.x - bulbPos.x;
+            const dy = corner.y - bulbPos.y;
+            const dz = corner.z - bulbPos.z;
+            // Keep ray angled downward smoothly near grazing/horizon angles (alpha -> 90°)
+            const safeDy = Math.min(dy, -0.55);
+            let t = (floorY - bulbPos.y) / safeDy;
+            t = Math.max(1.0, Math.min(t, 4.5));
+            const px = Math.max(-8.4, Math.min(8.4, bulbPos.x + dx * t));
+            const pz = Math.max(-6.5, Math.min(6.5, bulbPos.z + dz * t));
+            return new THREE.Vector3(px, floorY, pz);
+        }
+
+        function updateSceneGeometry() {
+            const tRad = state.thetaDeg * DEG2RAD;
+            const aRad = state.alphaDeg * DEG2RAD;
+            const { width, depth } = getWindowDims();
+
+            // 1. Update Bulb Position & Power Glow
+            const bulbPos = getBulbPosition();
+            bulbGroup.position.copy(bulbPos);
+            const powerScale = 0.75 + (state.power / 300) * 0.65;
+            bulbHalo.scale.setScalar(powerScale);
+            bulbLight.intensity = 0.8 + (state.power / 100) * 1.1;
+            radialRaysLines.visible = state.showRadialRays;
+
+            // 2. Update Window Scale, Tilt Rotation (-theta around Z tilts right edge down, normal tilts +X)
+            windowGlass.scale.set(width, 1, depth);
+            windowGroup.rotation.set(0, 0, -tRad);
+
+            // Rebuild crisp 3D Window Frame
+            clearGroup(windowFrameGroup);
+            const frameThick = 0.055;
+            const frameMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                roughness: 0.4,
+                metalness: 0.6
+            });
+            const barTop = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick, frameThick, frameThick), frameMat);
+            barTop.position.set(0, 0, -depth / 2);
+            const barBot = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick, frameThick, frameThick), frameMat);
+            barBot.position.set(0, 0, depth / 2);
+            const barLeft = new THREE.Mesh(new THREE.BoxGeometry(frameThick, frameThick, depth), frameMat);
+            barLeft.position.set(-width / 2, 0, 0);
+            const barRight = new THREE.Mesh(new THREE.BoxGeometry(frameThick, frameThick, depth), frameMat);
+            barRight.position.set(width / 2, 0, 0);
+            windowFrameGroup.add(barTop, barBot, barLeft, barRight);
+
+            // Area Normal Vector Length scales gently with Area
+            const arrowLen = 1.35 + Math.sqrt(state.area) * 0.25;
+            areaArrow.setLength(arrowLen, 0.3, 0.16);
+
+            // 3. Rebuild Reference Lines, Bulb N->E Arc Track & Angle Arcs
+            clearGroup(refLinesGroup);
+
+            // Quarter-Circle Bulb Track (0° North to 90° East)
+            const trackPts = [];
+            for (let i = 0; i <= 48; i++) {
+                const ang = (i / 48) * (Math.PI / 2);
+                trackPts.push(new THREE.Vector3(state.radius * Math.sin(ang), state.radius * Math.cos(ang), 0));
+            }
+            const trackGeo = new THREE.BufferGeometry().setFromPoints(trackPts);
+            const trackMat = new THREE.LineDashedMaterial({
+                color: 0x475569,
+                dashSize: 0.18,
+                gapSize: 0.14
+            });
+            trackArcLine = new THREE.Line(trackGeo, trackMat);
+            trackArcLine.computeLineDistances();
+            refLinesGroup.add(trackArcLine);
+
+            // North & East Track Endpoints
+            const northPt = new THREE.Vector3(0, state.radius, 0);
+            const eastPt = new THREE.Vector3(state.radius, 0, 0);
+            const dotGeo = new THREE.SphereGeometry(0.08, 12, 12);
+            const northDot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            northDot.position.copy(northPt);
+            const eastDot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+            eastDot.position.copy(eastPt);
+            refLinesGroup.add(northDot, eastDot);
+
+            // Vertical Dashed Red Reference Line through Window Center (extends downward for bottom A_vec)
+            refLinesGroup.add(makeDashedLine(
+                new THREE.Vector3(0, -2.0, 0),
+                new THREE.Vector3(0, 1.5, 0),
+                0xf43f5e
+            ));
+
+            // Arc for theta at window center (between -Y vertical and bottom normal A_vec)
+            if (state.thetaDeg > 2) {
+                refLinesGroup.add(makeXYArc(new THREE.Vector3(0, 0, 0), 0.72, Math.PI, Math.PI + tRad, 0xf43f5e));
+            }
+
+            // Horizontal Dashed Red Reference Line at Lower Edge of Window (for theta with horizontal)
+            const lowerEdgeX = (width / 2) * Math.cos(tRad);
+            const lowerEdgeY = -(width / 2) * Math.sin(tRad);
+            const lowerEdgeFront = new THREE.Vector3(lowerEdgeX, lowerEdgeY, depth / 2);
+            const horizLeft = new THREE.Vector3(lowerEdgeX - 1.5, lowerEdgeY, depth / 2);
+            refLinesGroup.add(makeDashedLine(lowerEdgeFront, horizLeft, 0xf43f5e));
+
+            // Arc for theta at lower front edge (between horizontal left and tilted window edge)
+            if (state.thetaDeg > 2) {
+                const arcPts = [];
+                const arcR = 0.55;
+                for (let i = 0; i <= 20; i++) {
+                    const ang = (i / 20) * tRad;
+                    arcPts.push(new THREE.Vector3(
+                        lowerEdgeFront.x - arcR * Math.cos(ang),
+                        lowerEdgeFront.y + arcR * Math.sin(ang),
+                        lowerEdgeFront.z
+                    ));
+                }
+                const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
+                refLinesGroup.add(new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0xf43f5e })));
+            }
+
+            // Arc for Incidence Angle gamma = |theta - alpha|
+            if (Math.abs(state.thetaDeg - state.alphaDeg) > 2) {
+                refLinesGroup.add(makeXYArc(
+                    new THREE.Vector3(0, 0, 0.02),
+                    1.12,
+                    Math.min(tRad, aRad),
+                    Math.max(tRad, aRad),
+                    0x34d399
+                ));
+            }
+
+            // 4. Rebuild Rays Connecting Bulb to Window Corners & Projected Shadow Corners
+            clearGroup(hitRaysGroup);
+
+            const halfW = width / 2;
+            const halfD = depth / 2;
+            const cosT = Math.cos(tRad);
+            const sinT = Math.sin(tRad);
+
+            // 4 Window Corners in World Space (matches PlaneGeometry UV mapping)
+            const windowCorners = [
+                new THREE.Vector3(-halfW * cosT,  halfW * sinT, -halfD), // C0: (-u, -v)
+                new THREE.Vector3( halfW * cosT, -halfW * sinT, -halfD), // C1: (+u, -v)
+                new THREE.Vector3( halfW * cosT, -halfW * sinT,  halfD), // C2: (+u, +v)
+                new THREE.Vector3(-halfW * cosT,  halfW * sinT,  halfD)  // C3: (-u, +v)
+            ];
+
+            // Project each window corner from the bulb onto the floor plane (sun-shadow geometry)
+            const floorCorners = windowCorners.map(c => projectCornerToFloor(bulbPos, c, state.floorY));
+
+            // Central incident ray from bulb to window center
+            const centerRayGeo = new THREE.BufferGeometry().setFromPoints([bulbPos, new THREE.Vector3(0, 0, 0)]);
+            const centerRayMat = new THREE.LineBasicMaterial({
+                color: 0xfbbf24,
+                transparent: true,
+                opacity: 0.75
+            });
+            hitRaysGroup.add(new THREE.Line(centerRayGeo, centerRayMat));
+
+            // Corner rays from bulb -> window corners -> projected floor shadow corners
+            const hitRayMat = new THREE.LineBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.45
+            });
+            for (let i = 0; i < 4; i++) {
+                const wc = windowCorners[i];
+                const fc = floorCorners[i];
+
+                const topRayGeo = new THREE.BufferGeometry().setFromPoints([bulbPos, wc]);
+                hitRaysGroup.add(new THREE.Line(topRayGeo, hitRayMat));
+
+                // Dashed light-beam connector from window corner to its floor shadow corner
+                if (state.showBottomProjection) {
+                    hitRaysGroup.add(makeDashedLine(wc, fc, 0xf97316, 0.14, 0.12));
+                }
+            }
+
+            // 5. Compute Physics & Update Surface Heatmap + Bottom Thermal Intensity Plate
+            currentPhysics = computePhysics(
+                state.thetaDeg,
+                state.alphaDeg,
+                state.radius,
+                state.power,
+                state.area,
+                true
+            );
+            updateWindowHeatmap(currentPhysics);
+            intensityPlateGroup.visible = state.showBottomProjection;
+            updateIntensityPlate(currentPhysics, floorCorners);
+            transverseWaveGroup.visible = state.showTransverseWave;
+
+            // 6. Update 3D Floating Label Anchors
+            labelAnchors.bulb.copy(bulbPos).add(new THREE.Vector3(0, 0.58, 0));
+            labelAnchors.north.set(0, state.radius + 0.35, 0);
+            labelAnchors.east.set(state.radius + 0.45, 0, 0);
+            labelAnchors.area.set(
+                -Math.sin(tRad) * (arrowLen + 0.28),
+                -Math.cos(tRad) * (arrowLen + 0.28),
+                0
+            );
+            labelAnchors.thetaTop.set(
+                -Math.sin(tRad * 0.5) * 0.95,
+                -Math.cos(tRad * 0.5) * 0.95,
+                0
+            );
+            labelAnchors.thetaBot.set(
+                lowerEdgeFront.x - Math.cos(tRad * 0.5) * 0.78,
+                lowerEdgeFront.y + Math.sin(tRad * 0.5) * 0.78,
+                lowerEdgeFront.z
+            );
+            const midGamma = (tRad + aRad) * 0.5;
+            labelAnchors.gamma.set(
+                Math.sin(midGamma) * 1.32,
+                Math.cos(midGamma) * 1.32,
+                0.05
+            );
+
+            // 7. Update Sidebar Telemetry & 2D Graph
+            updateUIAndGraph(currentPhysics);
+        }
+
+        // -------------------------------------------------------------------------
+        // Update 16x16 Window Surface Heatmap & Temperature Colorbar Legend
+        // -------------------------------------------------------------------------
+        function updateWindowHeatmap(phys) {
+            const N = 16;
+            const isFlux = state.surfaceMapMode === 'flux';
+            const grid = isFlux ? phys.gridFlux : phys.gridEField;
+            const refMax = isFlux ? 0.55 : 15.0; // W/m^2 or V/m full-scale reference
+
+            const imgData = heatmapCtx.createImageData(N, N);
+            let sum = 0;
+
+            for (let j = 0; j < N; j++) {
+                for (let i = 0; i < N; i++) {
+                    const val = grid[j * N + i];
+                    sum += val;
+                    const t = Math.min(1, val / refMax);
+                    const [r, g, b] = sampleColorRamp(t);
+                    const pIdx = (j * N + i) * 4;
+                    imgData.data[pIdx] = r;
+                    imgData.data[pIdx + 1] = g;
+                    imgData.data[pIdx + 2] = b;
+                    imgData.data[pIdx + 3] = 240;
+                }
+            }
+            heatmapCtx.putImageData(imgData, 0, 0);
+            heatmapTexture.needsUpdate = true;
+
+            // Update bottom-left temperature colorbar legend & live indicator marker
+            const avgVal = sum / (N * N);
+            const pct = Math.min(100, Math.max(0, (avgVal / refMax) * 100));
+            const marker = document.getElementById('cbar-marker');
+            if (marker) marker.style.left = `${pct.toFixed(1)}%`;
+
+            if (isFlux) {
+                document.getElementById('cbar-title').textContent = 'Flux Intensity (W/m²)';
+                document.getElementById('cbar-min').textContent = '0.00 W/m²';
+                document.getElementById('cbar-mid').textContent = '0.28';
+                document.getElementById('cbar-max').textContent = '0.55+ W/m²';
+            } else {
+                document.getElementById('cbar-title').textContent = 'Electric Field |E| (V/m)';
+                document.getElementById('cbar-min').textContent = '0.0 V/m';
+                document.getElementById('cbar-mid').textContent = '7.5';
+                document.getElementById('cbar-max').textContent = '15.0+ V/m';
+            }
+        }
+
+        // -------------------------------------------------------------------------
+        // Update Bottom Thermal Light Intensity Plate (Moves like Sun Shadow)
+        // -------------------------------------------------------------------------
+        function updateIntensityPlate(phys, floorCorners) {
+            const N = 16;
+
+            // Update the 4 corner vertices of the floor thermal plate to match the
+            // ray-cast shadow projection from the bulb through the window onto the floor.
+            // PlaneGeometry (rotated -PI/2 around X) vertex order:
+            //   0: (-u, -v) -> C0 (floorCorners[0])
+            //   1: (+u, -v) -> C1 (floorCorners[1])
+            //   2: (-u, +v) -> C3 (floorCorners[3])
+            //   3: (+u, +v) -> C2 (floorCorners[2])
+            if (floorCorners && floorCorners.length === 4) {
+                const [p0, p1, p2, p3] = floorCorners;
+
+                const platePos = intensityPlateMesh.geometry.attributes.position;
+                platePos.setXYZ(0, p0.x, 0.03, p0.z);
+                platePos.setXYZ(1, p1.x, 0.03, p1.z);
+                platePos.setXYZ(2, p3.x, 0.03, p3.z);
+                platePos.setXYZ(3, p2.x, 0.03, p2.z);
+                platePos.needsUpdate = true;
+                intensityPlateMesh.geometry.computeBoundingSphere();
+
+                // Expand glowing halo pad slightly around the projected trapezoid's centroid
+                const cx = (p0.x + p1.x + p2.x + p3.x) * 0.25;
+                const cz = (p0.z + p1.z + p2.z + p3.z) * 0.25;
+                const expand = 1.12;
+                const glowPos = intensityGlowMesh.geometry.attributes.position;
+                glowPos.setXYZ(0, cx + (p0.x - cx) * expand, 0.015, cz + (p0.z - cz) * expand);
+                glowPos.setXYZ(1, cx + (p1.x - cx) * expand, 0.015, cz + (p1.z - cz) * expand);
+                glowPos.setXYZ(2, cx + (p3.x - cx) * expand, 0.015, cz + (p3.z - cz) * expand);
+                glowPos.setXYZ(3, cx + (p2.x - cx) * expand, 0.015, cz + (p2.z - cz) * expand);
+                glowPos.needsUpdate = true;
+                intensityGlowMesh.geometry.computeBoundingSphere();
+
+                // Update illuminated perimeter border loop
+                const borderPos = intensityPlateBorder.geometry.attributes.position;
+                borderPos.setXYZ(0, p0.x, 0.035, p0.z);
+                borderPos.setXYZ(1, p1.x, 0.035, p1.z);
+                borderPos.setXYZ(2, p2.x, 0.035, p2.z);
+                borderPos.setXYZ(3, p3.x, 0.035, p3.z);
+                borderPos.needsUpdate = true;
+                intensityPlateBorder.geometry.computeBoundingSphere();
+            }
+
+            // Render flux intensity onto the bottom thermal plate using the temperature color bar
+            const refFluxScale = 0.55; // W/m^2 reference for white-hot temperature
+            const imgData = floorHeatmapCtx.createImageData(N, N);
+            let sumFluxDensity = 0;
+
+            for (let j = 0; j < N; j++) {
+                for (let i = 0; i < N; i++) {
+                    const val = phys.gridFlux[j * N + i];
+                    sumFluxDensity += val;
+                    const t = Math.min(1, val / refFluxScale);
+                    const [r, g, b] = sampleColorRamp(t);
+                    const pIdx = (j * N + i) * 4;
+                    imgData.data[pIdx] = r;
+                    imgData.data[pIdx + 1] = g;
+                    imgData.data[pIdx + 2] = b;
+                    imgData.data[pIdx + 3] = 245;
+                }
+            }
+            floorHeatmapCtx.putImageData(imgData, 0, 0);
+            floorHeatmapTexture.needsUpdate = true;
+
+            // Update glow halo & border color to match average thermal intensity
+            const avgFluxDensity = sumFluxDensity / (N * N);
+            const avgT = Math.min(1, avgFluxDensity / refFluxScale);
+            const [gr, gg, gb] = sampleColorRamp(avgT);
+            const thermalColor = new THREE.Color(gr / 255, gg / 255, gb / 255);
+            intensityGlowMat.color.copy(thermalColor);
+            intensityGlowMat.opacity = 0.12 + avgT * 0.35;
+            intensityPlateBorder.material.color.copy(thermalColor);
+
+            // Update Badge Text
+            document.getElementById('badge-flux').textContent = `${phys.exactFlux.toFixed(3)} W`;
+            document.getElementById('badge-erms').textContent = `${phys.eRmsCenter.toFixed(1)} V/m`;
+            document.getElementById('badge-intensity').textContent = `${avgFluxDensity.toFixed(2)} W/m²`;
+        }
+
+        // =========================================================================
+        // 5. ANIMATION LOOP (WAVEFRONTS, TRANSVERSE E-WAVE, AUTO-SWEEP & LABELS)
+        // =========================================================================
+        function updateTransverseWaveAnimation(elapsedTime) {
+            if (!state.showTransverseWave || !currentPhysics) return;
+
+            const start = getBulbPosition();
+            const end = new THREE.Vector3(0, 0, 0);
+            const dir = new THREE.Vector3().subVectors(end, start);
+            const dist = dir.length();
+            if (dist < 0.5) return;
+
+            const dirUnit = dir.clone().normalize();
+            // Transverse polarization axis along +Z (perpendicular to XY propagation plane)
+            const polAxis = new THREE.Vector3(0, 0, 1);
+
+            // Visual wave amplitude scales with E_rms
+            const amp = Math.min(0.55, Math.max(0.14, (currentPhysics.eRmsCenter / 18) * 0.45));
+            const k = (2 * Math.PI * 3.0) / dist; // 3 full wavelengths along ray
+            const omega = 5.5;
+
+            // Update E-field oscillation arrows
+            const count = eWaveArrows.length;
+            for (let i = 0; i < count; i++) {
+                const frac = 0.1 + (i / (count - 1)) * 0.85;
+                const pos = new THREE.Vector3().lerpVectors(start, end, frac);
+                const val = Math.sin(k * (frac * dist) - omega * elapsedTime) * amp;
+
+                const arrow = eWaveArrows[i];
+                arrow.position.copy(pos);
+                const absVal = Math.abs(val);
+                if (absVal < 0.02) {
+                    arrow.visible = false;
+                } else {
+                    arrow.visible = true;
+                    arrow.setDirection(val >= 0 ? polAxis : polAxis.clone().negate());
+                    arrow.setLength(absVal, Math.min(0.11, absVal * 0.45), Math.min(0.065, absVal * 0.28));
+                }
+            }
+
+            // Update smooth sinusoidal envelope line
+            const posAttr = eWaveEnvelopeLine.geometry.attributes.position;
+            const segs = posAttr.count;
+            for (let i = 0; i < segs; i++) {
+                const frac = 0.08 + (i / (segs - 1)) * 0.89;
+                const base = new THREE.Vector3().lerpVectors(start, end, frac);
+                const offset = Math.sin(k * (frac * dist) - omega * elapsedTime) * amp;
+                posAttr.setXYZ(i, base.x, base.y, base.z + offset);
+            }
+            posAttr.needsUpdate = true;
+        }
+
+        function updateProjectedLabels() {
+            const layer = document.getElementById('labels-layer');
+            layer.style.display = state.showLabels ? 'block' : 'none';
+            if (!state.showLabels) return;
+
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            const map = [
+                { id: 'lbl-bulb', pos: labelAnchors.bulb, show: true },
+                { id: 'lbl-north', pos: labelAnchors.north, show: true },
+                { id: 'lbl-east', pos: labelAnchors.east, show: true },
+                { id: 'lbl-area', pos: labelAnchors.area, show: true },
+                { id: 'lbl-theta-top', pos: labelAnchors.thetaTop, show: state.thetaDeg > 6 },
+                { id: 'lbl-theta-bot', pos: labelAnchors.thetaBot, show: state.thetaDeg > 6 },
+                { id: 'lbl-gamma', pos: labelAnchors.gamma, show: Math.abs(state.thetaDeg - state.alphaDeg) > 6 }
+            ];
+
+            const proj = new THREE.Vector3();
+            for (const item of map) {
+                const el = document.getElementById(item.id);
+                if (!el) continue;
+                if (!item.show) {
+                    el.style.display = 'none';
+                    continue;
+                }
+                proj.copy(item.pos).project(camera);
+                if (proj.z > 1) {
+                    el.style.display = 'none';
+                    continue;
+                }
+                const x = (proj.x * 0.5 + 0.5) * w;
+                const y = (-proj.y * 0.5 + 0.5) * h;
+                el.style.display = 'block';
+                el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            // Expanding Spherical EM Wavefronts
+            const maxWaveR = state.radius * 1.15;
+            for (const shell of waveShells) {
+                shell.visible = state.showWavefronts;
+                if (state.showWavefronts) {
+                    const p = (shell.userData.phase + elapsed * 0.35) % 1;
+                    const r = 0.4 + p * maxWaveR;
+                    shell.scale.setScalar(r);
+                    shell.material.opacity = (1 - p) * 0.22;
+                }
+            }
+
+            // Animate Transverse E-Field Wave
+            updateTransverseWaveAnimation(elapsed);
+
+            // Auto-Sweep Mode
+            if (state.autoSweep) {
+                const speed = 22; // deg/sec
+                if (state.sweepTarget === 'theta') {
+                    state.thetaDeg += state.sweepDir * speed * dt;
+                    if (state.thetaDeg >= 90) { state.thetaDeg = 90; state.sweepDir = -1; }
+                    if (state.thetaDeg <= 0)  { state.thetaDeg = 0;  state.sweepDir = 1; }
+                    document.getElementById('slider-theta').value = Math.round(state.thetaDeg);
+                } else {
+                    state.alphaDeg += state.sweepDir * speed * dt;
+                    if (state.alphaDeg >= 90) { state.alphaDeg = 90; state.sweepDir = -1; }
+                    if (state.alphaDeg <= 0)  { state.alphaDeg = 0;  state.sweepDir = 1; }
+                    document.getElementById('slider-alpha').value = Math.round(state.alphaDeg);
+                }
+                syncSliderLabels();
+                updateSceneGeometry();
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+            updateProjectedLabels();
+        }
+
+        // =========================================================================
+        // 6. SIDEBAR TELEMETRY & LIVE 2D FLUX GRAPH
+        // =========================================================================
+        function syncSliderLabels() {
+            document.getElementById('val-theta').textContent = `${Math.round(state.thetaDeg)}°`;
+            const a = Math.round(state.alphaDeg);
+            let dirTag = 'NE';
+            if (a === 0) dirTag = 'North';
+            else if (a === 90) dirTag = 'East';
+            document.getElementById('val-alpha').textContent = `${a}° (${dirTag})`;
+            document.getElementById('val-radius').textContent = `${state.radius.toFixed(1)} m`;
+            document.getElementById('val-power').textContent = `${state.power} W`;
+            document.getElementById('val-area').textContent = `${state.area.toFixed(1)} m²`;
+        }
+
+        function updateUIAndGraph(phys) {
+            document.getElementById('read-exact-flux').textContent = `${phys.exactFlux.toFixed(3)} W`;
+            document.getElementById('read-far-flux').textContent = `${phys.farFieldFlux.toFixed(3)} W`;
+            document.getElementById('read-erms').textContent = `${phys.eRmsCenter.toFixed(1)} V/m`;
+            document.getElementById('read-e0').textContent = `${phys.ePeakCenter.toFixed(1)} V/m`;
+            document.getElementById('read-gamma').textContent = `${phys.gammaDeg.toFixed(0)}°`;
+            document.getElementById('read-intensity').textContent = `${phys.intensityCenter.toFixed(2)} W/m²`;
+            document.getElementById('read-cos').textContent = phys.cosGamma.toFixed(3);
+
+            const peakBadge = document.getElementById('badge-peak');
+            if (phys.gammaDeg <= 1.5) peakBadge.classList.remove('hidden');
+            else peakBadge.classList.add('hidden');
+
+            drawFluxGraph(phys);
+        }
+
+        function drawFluxGraph(currentPhys) {
+            const canvas = document.getElementById('flux-graph');
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = Math.max(200, Math.floor(rect.width));
+            const h = Math.max(100, Math.floor(rect.height));
+
+            if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+                canvas.width = w * dpr;
+                canvas.height = h * dpr;
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+
+            const padL = 36, padR = 12, padT = 14, padB = 22;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            // Sample curve for theta = 0..90 deg
+            const samples = [];
+            let maxFlux = 0.001;
+            for (let th = 0; th <= 90; th += 3) {
+                const p = computePhysics(th, state.alphaDeg, state.radius, state.power, state.area, false);
+                samples.push({ th, exact: p.exactFlux, far: p.farFieldFlux });
+                if (p.farFieldFlux > maxFlux) maxFlux = p.farFieldFlux;
+                if (p.exactFlux > maxFlux) maxFlux = p.exactFlux;
+            }
+            maxFlux *= 1.12;
+
+            // Subtle Grid & Axes
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padL, padT);
+            ctx.lineTo(padL, padT + plotH);
+            ctx.lineTo(padL + plotW, padT + plotH);
+            ctx.stroke();
+
+            // Vertical dashed guide at peak (theta = alpha)
+            const peakX = padL + (state.alphaDeg / 90) * plotW;
+            ctx.save();
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
+            ctx.beginPath();
+            ctx.moveTo(peakX, padT);
+            ctx.lineTo(peakX, padT + plotH);
+            ctx.stroke();
+            ctx.restore();
+
+            // Far-Field Dashed Curve
+            ctx.save();
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            samples.forEach((s, idx) => {
+                const x = padL + (s.th / 90) * plotW;
+                const y = padT + plotH - (s.far / maxFlux) * plotH;
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            ctx.restore();
+
+            // Exact Flux Solid Gradient Curve
+            const grad = ctx.createLinearGradient(padL, padT + plotH, padL, padT);
+            grad.addColorStop(0, '#dc2626');
+            grad.addColorStop(0.6, '#f97316');
+            grad.addColorStop(1, '#facc15');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            samples.forEach((s, idx) => {
+                const x = padL + (s.th / 90) * plotW;
+                const y = padT + plotH - (s.exact / maxFlux) * plotH;
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            // Current Operating Point Dot
+            const curX = padL + (state.thetaDeg / 90) * plotW;
+            const curY = padT + plotH - (currentPhys.exactFlux / maxFlux) * plotH;
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(curX, curY, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Axis Labels
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(maxFlux.toFixed(2), padL - 4, padT + 7);
+            ctx.fillText('0.00', padL - 4, padT + plotH);
+
+            ctx.textAlign = 'center';
+            ctx.fillText('0°', padL, h - 5);
+            ctx.fillText('45°', padL + plotW * 0.5, h - 5);
+            ctx.fillText('90°', padL + plotW, h - 5);
+        }
+
+        // =========================================================================
+        // 7. UI EVENT LISTENERS & CAMERA PRESETS
+        // =========================================================================
+        function setActiveCamButton(activeId) {
+            ['btn-cam-3d', 'btn-cam-xy', 'btn-cam-top'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                if (id === activeId) {
+                    btn.className = 'px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/50 hover:bg-sky-500/30 transition shadow-sm';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700 hover:bg-slate-800 transition shadow-sm';
+                }
+            });
+        }
+
+        function setupUI() {
+            // Sliders
+            document.getElementById('slider-theta').addEventListener('input', (e) => {
+                state.thetaDeg = parseFloat(e.target.value);
+                syncSliderLabels();
+                updateSceneGeometry();
+            });
+            document.getElementById('slider-alpha').addEventListener('input', (e) => {
+                state.alphaDeg = parseFloat(e.target.value);
+                syncSliderLabels();
+                updateSceneGeometry();
+            });
+            document.getElementById('slider-radius').addEventListener('input', (e) => {
+                state.radius = parseFloat(e.target.value);
+                syncSliderLabels();
+                updateSceneGeometry();
+            });
+            document.getElementById('slider-power').addEventListener('input', (e) => {
+                state.power = parseFloat(e.target.value);
+                syncSliderLabels();
+                updateSceneGeometry();
+            });
+            document.getElementById('slider-area').addEventListener('input', (e) => {
+                state.area = parseFloat(e.target.value);
+                syncSliderLabels();
+                updateSceneGeometry();
+            });
+
+            // Reset Defaults
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                state.thetaDeg = 30;
+                state.alphaDeg = 0;
+                state.radius = 4.0;
+                state.power = 100;
+                state.area = 2.0;
+                state.autoSweep = false;
+
+                document.getElementById('slider-theta').value = 30;
+                document.getElementById('slider-alpha').value = 0;
+                document.getElementById('slider-radius').value = 4.0;
+                document.getElementById('slider-power').value = 100;
+                document.getElementById('slider-area').value = 2.0;
+                document.getElementById('btn-sweep-toggle').textContent = '▶ Start Auto-Sweep';
+
+                syncSliderLabels();
+                updateSceneGeometry();
+            });
+
+            // Surface Map Mode Selector
+            const btnFlux = document.getElementById('btn-map-flux');
+            const btnEField = document.getElementById('btn-map-efield');
+            btnFlux.addEventListener('click', () => {
+                state.surfaceMapMode = 'flux';
+                btnFlux.className = 'px-2.5 py-1 rounded-md font-medium bg-orange-500/25 text-orange-300 border border-orange-400/40 transition';
+                btnEField.className = 'px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-slate-200 transition';
+                if (currentPhysics) updateWindowHeatmap(currentPhysics);
+            });
+            btnEField.addEventListener('click', () => {
+                state.surfaceMapMode = 'efield';
+                btnEField.className = 'px-2.5 py-1 rounded-md font-medium bg-cyan-500/25 text-cyan-300 border border-cyan-400/40 transition';
+                btnFlux.className = 'px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-slate-200 transition';
+                if (currentPhysics) updateWindowHeatmap(currentPhysics);
+            });
+
+            // Toggles
+            document.getElementById('chk-wavefronts').addEventListener('change', (e) => {
+                state.showWavefronts = e.target.checked;
+            });
+            document.getElementById('chk-transverse').addEventListener('change', (e) => {
+                state.showTransverseWave = e.target.checked;
+                transverseWaveGroup.visible = state.showTransverseWave;
+            });
+            document.getElementById('chk-rays').addEventListener('change', (e) => {
+                state.showRadialRays = e.target.checked;
+                radialRaysLines.visible = state.showRadialRays;
+            });
+            document.getElementById('chk-labels').addEventListener('change', (e) => {
+                state.showLabels = e.target.checked;
+            });
+
+            // Bottom Projection On/Off (synced between viewport button & sidebar toggle)
+            const chkProj = document.getElementById('chk-projection');
+            const btnProj = document.getElementById('btn-toggle-proj');
+            function setBottomProjection(enabled) {
+                state.showBottomProjection = enabled;
+                if (chkProj) chkProj.checked = enabled;
+                if (btnProj) {
+                    btnProj.textContent = enabled ? 'Projection: ON' : 'Projection: OFF';
+                    btnProj.className = enabled
+                        ? 'px-2.5 py-1.5 text-xs font-medium rounded-lg bg-orange-500/20 text-orange-300 border border-orange-400/50 hover:bg-orange-500/30 transition shadow-sm'
+                        : 'px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-900/80 text-slate-400 border border-slate-700 hover:bg-slate-800 transition shadow-sm';
+                }
+                updateSceneGeometry();
+            }
+            if (chkProj) {
+                chkProj.addEventListener('change', (e) => setBottomProjection(e.target.checked));
+            }
+            if (btnProj) {
+                btnProj.addEventListener('click', () => setBottomProjection(!state.showBottomProjection));
+            }
+
+            // Auto-Sweep Controls
+            const btnSweep = document.getElementById('btn-sweep-toggle');
+            if (btnSweep) {
+                btnSweep.addEventListener('click', () => {
+                    state.autoSweep = !state.autoSweep;
+                    btnSweep.textContent = state.autoSweep ? '⏸ Pause Auto-Sweep' : '▶ Start Auto-Sweep';
+                });
+            }
+            const selSweep = document.getElementById('sel-sweep-target');
+            if (selSweep) {
+                selSweep.addEventListener('change', (e) => {
+                    state.sweepTarget = e.target.value;
+                });
+            }
+
+            // Camera Preset Buttons
+            const btnCam3d = document.getElementById('btn-cam-3d');
+            if (btnCam3d) {
+                btnCam3d.addEventListener('click', () => {
+                    camera.position.set(5.4, 3.6, 7.6);
+                    controls.target.set(0.4, 0.5, 0);
+                    controls.update();
+                    setActiveCamButton('btn-cam-3d');
+                });
+            }
+            const btnCamXy = document.getElementById('btn-cam-xy');
+            if (btnCamXy) {
+                btnCamXy.addEventListener('click', () => {
+                    camera.position.set(1.2, 1.4, 9.6);
+                    controls.target.set(0.8, 0.8, 0);
+                    controls.update();
+                    setActiveCamButton('btn-cam-xy');
+                });
+            }
+            const btnCamTop = document.getElementById('btn-cam-top');
+            if (btnCamTop) {
+                btnCamTop.addEventListener('click', () => {
+                    camera.position.set(0.5, 10.5, 0.01);
+                    controls.target.set(0.5, 0, 0);
+                    controls.update();
+                    setActiveCamButton('btn-cam-top');
+                });
+            }
+
+            // Responsive Resize Handler
+            window.addEventListener('resize', () => {
+                if (!container || !renderer || !camera) return;
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || 500;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+                if (currentPhysics) drawFluxGraph(currentPhysics);
+            });
+        }
+
+        // =========================================================================
+        // 8. BOOTSTRAP ON WINDOW LOAD
+        // =========================================================================
+        window.onload = function () {
+            try {
+                initThree();
+                setupUI();
+                syncSliderLabels();
+                animate();
+            } catch (err) {
+                const banner = document.getElementById('error-banner');
+                if (banner) {
+                    banner.textContent = `Simulation Error: ${err.message}`;
+                    banner.classList.remove('hidden');
+                }
+                console.error(err);
+            }
+        };
+    </script>
+</body>
+</html>
