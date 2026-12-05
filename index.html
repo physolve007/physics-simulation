@@ -632,76 +632,97 @@ function animateAll(now) {
 window.addEventListener('resize', resizeAllCanvases);
 resizeAllCanvases();
 
-// 4. Simple Gauss's Law 3D Cube Banner
+// 4. Simple Gauss's Law 3D Cube Banner (Cube turns left/right, +q fixed on corner)
 function drawGaussCube(ctx, w, h, t) {
-    const cx = w * 0.44;
-    const cy = h * 0.54;
-    const s = Math.min(w, h) * 0.22;
+    const ox = w * 0.5;
+    const oy = h * 0.56;
+    const scale = Math.min(w, h) * 0.28;
 
-    // Simple isometric cube (front + top + right faces)
+    // Turn cube left and right smoothly
+    const yaw = -0.5 + Math.sin(t * 1.4) * 0.45;
+    const pitch = 0.36;
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+    function proj(x, y, z) {
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+        const y2 = y * cosP - z1 * sinP;
+        const z2 = y * sinP + z1 * cosP;
+        const f = 4.5 / (4.5 - z2 * 0.4);
+        return { x: ox + x1 * scale * f, y: oy - y2 * scale * f, z: z2 };
+    }
+
+    const s = 0.72;
+    const verts = [
+        [-s, -s, -s], [ s, -s, -s], [ s,  s, -s], [-s,  s, -s],
+        [-s, -s,  s], [ s, -s,  s], [ s,  s,  s], [-s,  s,  s]
+    ].map(v => proj(v[0], v[1], v[2]));
+
+    // Draw cube faces (back-to-front)
+    const faces = [
+        [0, 1, 2, 3], [4, 5, 6, 7],
+        [0, 4, 7, 3], [1, 5, 6, 2],
+        [3, 2, 6, 7], [0, 1, 5, 4]
+    ];
+
+    faces.sort((a, b) =>
+        (verts[a[0]].z + verts[a[2]].z) - (verts[b[0]].z + verts[b[2]].z)
+    );
+
     ctx.fillStyle = 'rgba(168, 150, 92, 0.22)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+    ctx.lineWidth = 1.3;
 
-    ctx.fillRect(cx - s, cy - s, s * 2, s * 2);
-    ctx.strokeRect(cx - s, cy - s, s * 2, s * 2);
+    faces.forEach(f => {
+        ctx.beginPath();
+        ctx.moveTo(verts[f[0]].x, verts[f[0]].y);
+        ctx.lineTo(verts[f[1]].x, verts[f[1]].y);
+        ctx.lineTo(verts[f[2]].x, verts[f[2]].y);
+        ctx.lineTo(verts[f[3]].x, verts[f[3]].y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    });
 
-    ctx.beginPath();
-    ctx.moveTo(cx - s, cy - s);
-    ctx.lineTo(cx - s + 14, cy - s - 12);
-    ctx.lineTo(cx + s + 14, cy - s - 12);
-    ctx.lineTo(cx + s, cy - s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(cx + s, cy - s);
-    ctx.lineTo(cx + s + 14, cy - s - 12);
-    ctx.lineTo(cx + s + 14, cy + s - 12);
-    ctx.lineTo(cx + s, cy + s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Yellow Â normal arrows
+    // Yellow Â normal arrows (top, bottom, left, right)
     const normals = [
-        [cx + 6, cy - s - 6, cx + 6, cy - s - 28],
-        [cx, cy + s, cx, cy + s + 22],
-        [cx - s, cy, cx - s - 22, cy],
-        [cx + s + 7, cy - 6, cx + s + 28, cy - 6]
+        [0, 1, 0], [0, -1, 0], [-1, 0, 0], [1, 0, 0]
     ];
     ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    normals.forEach(([x1, y1, x2, y2]) => {
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+    normals.forEach(([nx, ny, nz]) => {
+        const p0 = proj(nx * s, ny * s, nz * s);
+        const p1 = proj(nx * (s + 0.55), ny * (s + 0.55), nz * (s + 0.55));
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
     });
     ctx.stroke();
 
-    // Floating +q charge with pulsing flux rays
-    const qx = cx + s + 24;
-    const qy = cy - s - 6 + Math.sin(t * 2.5) * 4;
-    const rayLen = 28 + Math.sin(t * 3) * 4;
+    // +q charge fixed directly on the upper-right-front corner (vertex 6: [s, s, s])
+    const corner = verts[6];
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
-    ctx.lineWidth = 1.2;
+    // Radial flux rays emanating from the corner charge
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + t * 0.25;
-        ctx.moveTo(qx + Math.cos(a) * 8, qy + Math.sin(a) * 8);
-        ctx.lineTo(qx + Math.cos(a) * rayLen, qy + Math.sin(a) * rayLen);
+        const a = (i / 8) * Math.PI * 2;
+        ctx.moveTo(corner.x + Math.cos(a) * 7, corner.y + Math.sin(a) * 7);
+        ctx.lineTo(corner.x + Math.cos(a) * 26, corner.y + Math.sin(a) * 26);
     }
     ctx.stroke();
 
-    drawGlowDot(ctx, qx, qy, 6, '#fb7185');
+    // Glowing +q dot and label
+    drawGlowDot(ctx, corner.x, corner.y, 5.5, '#fb7185');
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 9px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('+q', qx, qy - 12);
+    ctx.fillText('+q', corner.x, corner.y - 12);
 }
+
 </script>
 
 </body>
