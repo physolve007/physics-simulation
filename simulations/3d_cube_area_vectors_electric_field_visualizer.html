@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Cube Area Vectors & Electric Field Visualizer</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 + OrbitControls & TransformControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+      overflow: hidden;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #334155;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.6);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: 1px solid #475569;
+      width: 30px;
+      height: 22px;
+      border-radius: 6px;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 2px;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: none;
+      border-radius: 4px;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen flex flex-col md:flex-row overflow-hidden select-none">
+
+  <!-- 3D Viewport Container -->
+  <main id="viewport-container" class="relative flex-1 w-full h-full bg-slate-950 overflow-hidden">
+    <canvas id="three-canvas" class="block w-full h-full"></canvas>
+
+    <!-- Top-Left HUD Overlay -->
+    <div class="pointer-events-none absolute top-3 left-3 flex flex-col gap-2 max-w-[90vw] sm:max-w-sm z-10">
+      <div class="pointer-events-auto bg-slate-900/80 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2.5 shadow-xl">
+        <div class="flex items-center justify-between gap-3">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
+            Gauss's Law 3D Explorer
+          </h1>
+          <button id="btn-toggle-sidebar" class="md:hidden px-2.5 py-1 text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 rounded-lg">
+            Controls
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">
+          Drag to orbit &bull; Scroll to zoom &bull; Click a charge or cube pill to move with the 3D gizmo
+        </p>
+
+        <!-- Live 90-Degree Highlight Counter -->
+        <div class="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
+          <span class="flex items-center gap-1.5 text-slate-300">
+            <span id="hud-perp-dot" class="inline-block w-2.5 h-2.5 rounded-full bg-[#00ff88] shadow-[0_0_8px_#00ff88]"></span>
+            90° to Â (Zero Flux):
+          </span>
+          <span id="hud-perp-badge" class="font-mono font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md">
+            0 / 0
+          </span>
+        </div>
+      </div>
+
+      <!-- Error / Status Toast -->
+      <div id="status-toast" class="hidden pointer-events-auto bg-rose-950/90 border border-rose-500/50 text-rose-200 text-xs rounded-xl px-3.5 py-2 shadow-lg"></div>
+    </div>
+
+    <!-- Bottom-Left Quick Camera Reset & Gizmo Toggle -->
+    <div class="absolute bottom-3 left-3 flex items-center gap-2 z-10">
+      <button id="btn-reset-cam" class="bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-700/70 backdrop-blur-md shadow-lg transition">
+        Reset View
+      </button>
+      <button id="btn-toggle-gizmo" class="bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-700/70 backdrop-blur-md shadow-lg transition">
+        Gizmo: ON
+      </button>
+    </div>
+  </main>
+
+  <!-- Right Control Sidebar -->
+  <aside id="sidebar" class="fixed md:static inset-y-0 right-0 z-20 w-[88vw] max-w-[360px] md:w-[350px] h-full bg-slate-900/95 backdrop-blur-xl border-l border-slate-800 flex flex-col transform translate-x-full md:translate-x-0 transition-transform duration-200 shadow-2xl">
+    <!-- Sidebar Header -->
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900">
+      <span class="text-xs font-semibold uppercase tracking-wider text-sky-400">Simulation Controls</span>
+      <button id="btn-close-sidebar" class="md:hidden text-slate-400 hover:text-white text-sm px-2 py-1 rounded-lg bg-slate-800">
+        Close
+      </button>
+    </div>
+
+    <!-- Scrollable Controls Body -->
+    <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+
+      <!-- SECTION 1: CHARGES & 3D POSITION -->
+      <section class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">1. Charges (+q / -q)</h2>
+          <span id="charge-count-badge" class="text-[11px] font-mono text-slate-400">1 active</span>
+        </div>
+
+        <!-- Add / Remove Charge Buttons -->
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btn-add-pos" class="px-2.5 py-2 text-xs font-semibold rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition">
+            + Add +q
+          </button>
+          <button id="btn-add-neg" class="px-2.5 py-2 text-xs font-semibold rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 transition">
+            + Add -q
+          </button>
+          <button id="btn-remove-charge" class="px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            Remove
+          </button>
+        </div>
+
+        <!-- Charge Selector Pills -->
+        <div id="charge-list" class="flex flex-wrap gap-1.5"></div>
+
+        <!-- Selected Charge Position Controls -->
+        <div id="selected-charge-panel" class="bg-slate-800/50 rounded-xl p-3 space-y-2.5 border border-slate-700/50">
+          <div class="flex items-center justify-between">
+            <span id="selected-charge-label" class="text-xs font-semibold text-sky-300">Selected: +q #1</span>
+            <span class="text-[10px] text-slate-400">Cube #1 spans -1 to +1</span>
+          </div>
+
+          <!-- X Slider -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-rose-300 font-medium">X Position</span>
+              <span id="val-x" class="font-mono text-slate-200">1.0</span>
+            </div>
+            <input id="slider-x" type="range" min="-4" max="4" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <!-- Y Slider -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-emerald-300 font-medium">Y Position</span>
+              <span id="val-y" class="font-mono text-slate-200">1.0</span>
+            </div>
+            <input id="slider-y" type="range" min="-4" max="4" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <!-- Z Slider -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-sky-300 font-medium">Z Position</span>
+              <span id="val-z" class="font-mono text-slate-200">1.0</span>
+            </div>
+            <input id="slider-z" type="range" min="-4" max="4" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <!-- Quick Position Presets -->
+          <div class="pt-1">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">Snap Charge To:</div>
+            <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+              <button data-preset="1,1,1" class="preset-btn px-2 py-1.5 rounded-lg bg-slate-700/70 hover:bg-sky-600/40 text-slate-200 border border-slate-600/60 transition">Corner</button>
+              <button data-preset="1,1,0" class="preset-btn px-2 py-1.5 rounded-lg bg-slate-700/70 hover:bg-sky-600/40 text-slate-200 border border-slate-600/60 transition">Edge</button>
+              <button data-preset="1,0,0" class="preset-btn px-2 py-1.5 rounded-lg bg-slate-700/70 hover:bg-sky-600/40 text-slate-200 border border-slate-600/60 transition">Face</button>
+              <button data-preset="0,0,0" class="preset-btn px-2 py-1.5 rounded-lg bg-slate-700/70 hover:bg-sky-600/40 text-slate-200 border border-slate-600/60 transition">Center</button>
+              <button data-preset="2.2,0,0" class="preset-btn px-2 py-1.5 rounded-lg bg-slate-700/70 hover:bg-sky-600/40 text-slate-200 border border-slate-600/60 transition">Outside</button>
+              <button id="btn-clear-charges" class="px-2 py-1.5 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-200 border border-rose-700/50 transition">Clear All</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: CUBES & AREA VECTORS -->
+      <section class="space-y-3 pt-3 border-t border-slate-800">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">2. Cubes & Area Vectors (Â)</h2>
+          <span id="cube-count-badge" class="text-[11px] font-mono text-amber-300">1 active</span>
+        </div>
+
+        <!-- Add / Remove Cube Buttons -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-add-cube" class="px-2.5 py-2 text-xs font-semibold rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition">
+            + Add Cube
+          </button>
+          <button id="btn-remove-cube" class="px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            Remove Cube
+          </button>
+        </div>
+
+        <!-- Gauss Symmetry Multi-Cube Presets -->
+        <div class="space-y-1">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Gauss Symmetry Presets:</div>
+          <div class="grid grid-cols-4 gap-1.5 text-[11px]">
+            <button data-cube-preset="1" class="cube-preset-btn px-1.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-amber-600/40 text-slate-200 border border-slate-600/60 transition">1 Cube</button>
+            <button data-cube-preset="2" class="cube-preset-btn px-1.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-amber-600/40 text-slate-200 border border-slate-600/60 transition">2 (Face)</button>
+            <button data-cube-preset="4" class="cube-preset-btn px-1.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-amber-600/40 text-slate-200 border border-slate-600/60 transition">4 (Edge)</button>
+            <button data-cube-preset="8" class="cube-preset-btn px-1.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-amber-600/40 text-slate-200 border border-slate-600/60 transition">8 (Corner)</button>
+          </div>
+        </div>
+
+        <!-- Cube Selector Pills -->
+        <div id="cube-list" class="flex flex-wrap gap-1.5"></div>
+
+        <!-- Selected Cube Position Controls -->
+        <div id="selected-cube-panel" class="bg-slate-800/50 rounded-xl p-3 space-y-2 border border-slate-700/50">
+          <div class="flex items-center justify-between">
+            <span id="selected-cube-label" class="text-xs font-semibold text-amber-300">Selected: Cube #1</span>
+            <span class="text-[10px] text-slate-400">Center (X, Y, Z)</span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-rose-300 font-medium">Cube X</span>
+              <span id="val-cube-x" class="font-mono text-slate-200">0.0</span>
+            </div>
+            <input id="slider-cube-x" type="range" min="-6" max="6" step="0.2" value="0.0" class="w-full" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-emerald-300 font-medium">Cube Y</span>
+              <span id="val-cube-y" class="font-mono text-slate-200">0.0</span>
+            </div>
+            <input id="slider-cube-y" type="range" min="-6" max="6" step="0.2" value="0.0" class="w-full" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-sky-300 font-medium">Cube Z</span>
+              <span id="val-cube-z" class="font-mono text-slate-200">0.0</span>
+            </div>
+            <input id="slider-cube-z" type="range" min="-6" max="6" step="0.2" value="0.0" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Area Vectors Header & All On/Off -->
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Area Vectors (Â)</span>
+          <div class="flex gap-1.5">
+            <button id="btn-all-area-on" class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30">All On</button>
+            <button id="btn-all-area-off" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700">All Off</button>
+          </div>
+        </div>
+
+        <!-- Individual 6 Face Area Vector Toggles -->
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <label class="flex items-center gap-2 bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer hover:bg-slate-800">
+            <input type="checkbox" class="area-toggle accent-amber-400" data-face="+Y" checked />
+            <span>+Y (Top Â)</span>
+          </label>
+          <label class="flex items-center gap-2 bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer hover:bg-slate-800">
+            <input type="checkbox" class="area-toggle accent-amber-400" data-face="-Y" checked />
+            <span>-Y (Bottom Â)</span>
+          </label>
+          <label class="flex items-center gap-2 bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer hover:bg-slate-800">
+            <input type="checkbox" class="area-toggle accent-amber-400" data-face="+X" checked />
+            <span>+X (Right Â)</span>
+          </label>
+          <label class="flex items-center gap-2 bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer hover:bg-slate-800">
+            <input type="checkbox" class="area-toggle accent-amber-400" data-face="-X" checked />
+            <span>-X (Left Â)</span>
+          </label>
+          <label class="flex items-center gap-2 bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer hover:bg-slate-800">
+            <input type="checkbox" class="area-toggle accent-amber-400" data-face="+Z" checked />
+            <span>+Z (Front Â)</span>
+          </label>
+          <label class="flex items-center gap-2 bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer hover:bg-slate-800">
+            <input type="checkbox" class="area-toggle accent-amber-400" data-face="-Z" checked />
+            <span>-Z (Back Â)</span>
+          </label>
+        </div>
+
+        <!-- Cube Opacity & Visibility -->
+        <div class="bg-slate-800/50 rounded-xl p-3 space-y-2 border border-slate-700/50">
+          <div class="flex items-center justify-between text-xs">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chk-cube-visible" type="checkbox" class="accent-amber-400" checked />
+              <span class="text-slate-300">Show Cubes</span>
+            </label>
+            <span id="val-opacity" class="font-mono text-amber-300">25%</span>
+          </div>
+          <input id="slider-opacity" type="range" min="0" max="0.8" step="0.05" value="0.25" class="w-full" />
+        </div>
+      </section>
+
+      <!-- SECTION 3: ELECTRIC FIELD LINES & 90° LOGIC -->
+      <section class="space-y-3 pt-3 border-t border-slate-800">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">3. Electric Field Lines</h2>
+          <span id="panel-perp-badge" class="text-[11px] font-mono text-emerald-300">0 / 0</span>
+        </div>
+
+        <!-- Distribution Mode -->
+        <div class="bg-slate-800/50 rounded-xl p-3 space-y-2 border border-slate-700/50">
+          <label class="block text-xs text-slate-300 font-medium">Symmetry Distribution</label>
+          <select id="select-dist-mode" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-2 outline-none focus:border-sky-500">
+            <option value="hybrid" selected>Hybrid Planar + Spherical (Best for Corners/Faces)</option>
+            <option value="fibonacci">Pure Fibonacci Sphere (Equidistant Spiral)</option>
+          </select>
+
+          <!-- Number of Field Lines -->
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">Number of Field Lines</span>
+              <span id="val-line-count" class="font-mono text-sky-300">72</span>
+            </div>
+            <input id="slider-line-count" type="range" min="18" max="150" step="6" value="72" class="w-full" />
+          </div>
+
+          <!-- Length / Size of Field Lines -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">Field Line Length</span>
+              <span id="val-line-length" class="font-mono text-sky-300">2.6</span>
+            </div>
+            <input id="slider-line-length" type="range" min="0.8" max="6.0" step="0.1" value="2.6" class="w-full" />
+          </div>
+
+          <!-- Thickness of Field Lines -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">Line Thickness</span>
+              <span id="val-line-thickness" class="font-mono text-sky-300">0.8x</span>
+            </div>
+            <input id="slider-line-thickness" type="range" min="0.4" max="2.5" step="0.1" value="0.8" class="w-full" />
+          </div>
+        </div>
+
+        <!-- 90-Degree Perpendicular Highlight Rules -->
+        <div class="bg-slate-800/50 rounded-xl p-3 space-y-2.5 border border-slate-700/50">
+          <div class="text-xs font-semibold text-emerald-300">90° Color Change Logic (E &perp; Â)</div>
+          <div class="space-y-1.5 text-xs text-slate-300">
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="radio" name="perp-mode" value="surface" class="mt-0.5 accent-emerald-400" checked />
+              <span><strong>Surface-Grazing (Recommended):</strong> Highlights only rays that are 90° to an active Â <em>and</em> physically travel across that face's surface.</span>
+            </label>
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="radio" name="perp-mode" value="all" class="mt-0.5 accent-emerald-400" />
+              <span><strong>Global 90° to Active Â:</strong> Highlights any ray 90° to an enabled area vector anywhere in space.</span>
+            </label>
+          </div>
+
+          <!-- 90-Degree Tolerance -->
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">90° Angle Tolerance (90° &plusmn; &Delta;°)</span>
+              <span id="val-tolerance" class="font-mono text-emerald-300">4.0°</span>
+            </div>
+            <input id="slider-tolerance" type="range" min="0.5" max="15" step="0.5" value="4.0" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Color Pickers -->
+        <div class="bg-slate-800/50 rounded-xl p-3 space-y-2 border border-slate-700/50 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-300">Normal Field Line Color</span>
+            <input id="color-field-normal" type="color" value="#38bdf8" />
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-300">90° Highlight Color</span>
+            <input id="color-field-perp" type="color" value="#00ff88" />
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-300">Area Vector (Â) Color</span>
+            <input id="color-area-vector" type="color" value="#fbbf24" />
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL STATE & CONFIGURATION
+    // =========================================================================
+    const CUBE_SIZE = 2.0; // Each cube spans [-1, +1] around its center
+    const HALF_CUBE = CUBE_SIZE / 2;
+
+    const state = {
+      distMode: 'hybrid',          // 'hybrid' | 'fibonacci'
+      lineCount: 72,               // Total field lines per charge
+      lineLength: 2.6,             // Length of each field line vector
+      lineThickness: 0.8,          // Multiplier for shaft & arrowhead thickness
+      toleranceDeg: 4.0,           // 90° ± toleranceDeg
+      highlightMode: 'surface',    // 'surface' | 'all'
+      normalColor: '#38bdf8',      // Normal electric field line color
+      perpColor: '#00ff88',        // 90° perpendicular highlight color
+      areaColor: '#fbbf24',        // Area vector color
+      cubeOpacity: 0.25,           // Semi-transparent cube fill opacity
+      cubeVisible: true,           // Toggle cube visibility
+      gizmoEnabled: true,          // Toggle 3D drag gizmo
+      activeFaces: {
+        '+Y': true,
+        '-Y': true,
+        '+X': true,
+        '-X': true,
+        '+Z': true,
+        '-Z': true
+      }
+    };
+
+    // Definition of the 6 cube faces with outward normals and tangent axes
+    const FACE_DEFS = [
+      { key: '+Y', normal: new THREE.Vector3(0, 1, 0),  axis: 'y', sign: 1,  uAxis: 'x', vAxis: 'z' },
+      { key: '-Y', normal: new THREE.Vector3(0, -1, 0), axis: 'y', sign: -1, uAxis: 'x', vAxis: 'z' },
+      { key: '+X', normal: new THREE.Vector3(1, 0, 0),  axis: 'x', sign: 1,  uAxis: 'y', vAxis: 'z' },
+      { key: '-X', normal: new THREE.Vector3(-1, 0, 0), axis: 'x', sign: -1, uAxis: 'y', vAxis: 'z' },
+      { key: '+Z', normal: new THREE.Vector3(0, 0, 1),  axis: 'z', sign: 1,  uAxis: 'x', vAxis: 'y' },
+      { key: '-Z', normal: new THREE.Vector3(0, 0, -1), axis: 'z', sign: -1, uAxis: 'x', vAxis: 'y' }
+    ];
+
+    let scene, camera, renderer, orbitControls, transformControls;
+
+    // Multi-cube shared assets & tracking
+    let boxGeo, edgesGeo, cubeFillMat, cubeEdgesMat, cubeSelectedEdgesMat;
+    let areaShaftGeo, areaHeadGeo, areaDotGeo;
+    const cubes = [];
+    let selectedCube = null;
+    let nextCubeId = 1;
+    let activeGizmoTarget = 'charge'; // 'charge' | 'cube'
+
+    // Shared materials so color & highlight updates are instantaneous
+    let normalFieldMat, perpFieldMat, areaVectorMat;
+    let unitShaftGeo, unitConeGeo, chargeSphereGeo;
+
+    // Charges array & selection tracking
+    const charges = [];
+    let selectedCharge = null;
+    let nextChargeId = 1;
+
+    // Helper vectors
+    const UP_VEC = new THREE.Vector3(0, 1, 0);
+    const SCRATCH_LOCAL_POS = new THREE.Vector3();
+
+    // =========================================================================
+    // 2. UTILITY HELPERS (TOAST & SPRITE LABELS)
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById('status-toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function createLabelSprite(text, colorHex, scaleVal = 0.55) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+
+      ctx.font = 'bold 130px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Crisp dark outline for readability
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = 'rgba(11, 17, 32, 0.9)';
+      ctx.strokeText(text, 128, 134);
+
+      ctx.fillStyle = colorHex;
+      ctx.fillText(text, 128, 134);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.needsUpdate = true;
+      const material = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false
+      });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(scaleVal, scaleVal, 1);
+      sprite.renderOrder = 999;
+      return sprite;
+    }
+
+    function updateAreaLabelColors(colorHex) {
+      cubes.forEach((cube) => {
+        Object.values(cube.areaVectorMap).forEach((entry) => {
+          if (entry.labelSprite) {
+            entry.group.remove(entry.labelSprite);
+            entry.labelSprite.material.map.dispose();
+            entry.labelSprite.material.dispose();
+          }
+          const newLabel = createLabelSprite('Â', colorHex, 0.52);
+          newLabel.position.set(0, 1.48, 0);
+          entry.group.add(newLabel);
+          entry.labelSprite = newLabel;
+        });
+      });
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE & MULTI-CUBE / AREA VECTOR INITIALIZATION
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('viewport-container');
+      const canvas = document.getElementById('three-canvas');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#0b1120');
+
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || window.innerHeight;
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+      camera.position.set(5.4, 4.3, 6.2);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, height, false);
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      keyLight.position.set(8, 12, 10);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+      fillLight.position.set(-8, -6, -8);
+      scene.add(fillLight);
+
+      // Subtle reference grid
+      const grid = new THREE.GridHelper(14, 14, 0x334155, 0x1e293b);
+      grid.position.y = -2.2;
+      scene.add(grid);
+
+      // OrbitControls
+      orbitControls = new THREE.OrbitControls(camera, renderer.domElement);
+      orbitControls.enableDamping = true;
+      orbitControls.dampingFactor = 0.07;
+      orbitControls.target.set(0.4, 0.4, 0.4);
+      orbitControls.minDistance = 2.0;
+      orbitControls.maxDistance = 30.0;
+
+      // TransformControls for 3D dragging of selected charge or cube
+      transformControls = new THREE.TransformControls(camera, renderer.domElement);
+      transformControls.setMode('translate');
+      transformControls.setSize(0.75);
+      scene.add(transformControls);
+
+      transformControls.addEventListener('dragging-changed', (event) => {
+        orbitControls.enabled = !event.value;
+      });
+      transformControls.addEventListener('objectChange', () => {
+        if (activeGizmoTarget === 'charge' && selectedCharge) {
+          syncSelectedChargeUI();
+          updateAllPerpendicularHighlights();
+        } else if (activeGizmoTarget === 'cube' && selectedCube) {
+          syncSelectedCubeUI();
+          updateAllPerpendicularHighlights();
+        }
+      });
+
+      // Shared geometries & materials for field lines and charges
+      normalFieldMat = new THREE.MeshBasicMaterial({ color: state.normalColor });
+      perpFieldMat = new THREE.MeshBasicMaterial({ color: state.perpColor });
+      areaVectorMat = new THREE.MeshStandardMaterial({
+        color: state.areaColor,
+        emissive: state.areaColor,
+        emissiveIntensity: 0.3,
+        roughness: 0.3
+      });
+
+      // Thin, crisp unit geometries for electric field lines
+      unitShaftGeo = new THREE.CylinderGeometry(0.011, 0.011, 1.0, 8);
+      unitConeGeo = new THREE.ConeGeometry(0.042, 0.13, 10);
+      chargeSphereGeo = new THREE.SphereGeometry(0.16, 28, 28);
+
+      // Shared cube & area vector geometries/materials
+      boxGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+      edgesGeo = new THREE.EdgesGeometry(boxGeo);
+      cubeFillMat = new THREE.MeshPhysicalMaterial({
+        color: 0xfde68a,
+        transparent: true,
+        opacity: state.cubeOpacity,
+        roughness: 0.25,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      cubeEdgesMat = new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85 });
+      cubeSelectedEdgesMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 1.0 });
+
+      areaShaftGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.95, 12);
+      areaHeadGeo = new THREE.ConeGeometry(0.075, 0.24, 14);
+      areaDotGeo = new THREE.SphereGeometry(0.045, 12, 12);
+
+      // Spawn the initial cube at the origin (0, 0, 0)
+      addCube(new THREE.Vector3(0, 0, 0), false);
+
+      // Responsive canvas resizing
+      window.addEventListener('resize', handleResize);
+    }
+
+    function addCube(pos, selectNew = true) {
+      const id = nextCubeId++;
+      const group = new THREE.Group();
+      group.position.copy(pos);
+
+      const bodyGroup = new THREE.Group();
+      bodyGroup.visible = state.cubeVisible;
+      group.add(bodyGroup);
+
+      const cubeMesh = new THREE.Mesh(boxGeo, cubeFillMat);
+      cubeMesh.renderOrder = 1;
+      bodyGroup.add(cubeMesh);
+
+      const edgesMesh = new THREE.LineSegments(edgesGeo, cubeEdgesMat);
+      bodyGroup.add(edgesMesh);
+
+      // Create the 6 outward normal Area Vectors (Â) for this cube
+      const areaVectorMap = {};
+      FACE_DEFS.forEach((f) => {
+        const vecGroup = new THREE.Group();
+        vecGroup.position.copy(f.normal).multiplyScalar(HALF_CUBE);
+        vecGroup.quaternion.setFromUnitVectors(UP_VEC, f.normal);
+
+        const dot = new THREE.Mesh(areaDotGeo, areaVectorMat);
+        vecGroup.add(dot);
+
+        const shaft = new THREE.Mesh(areaShaftGeo, areaVectorMat);
+        shaft.position.y = 0.475;
+        vecGroup.add(shaft);
+
+        const head = new THREE.Mesh(areaHeadGeo, areaVectorMat);
+        head.position.y = 1.05;
+        vecGroup.add(head);
+
+        const labelSprite = createLabelSprite('Â', state.areaColor, 0.52);
+        labelSprite.position.set(0, 1.48, 0);
+        vecGroup.add(labelSprite);
+
+        vecGroup.visible = state.activeFaces[f.key];
+        group.add(vecGroup);
+        areaVectorMap[f.key] = { group: vecGroup, labelSprite };
+      });
+
+      scene.add(group);
+
+      const cubeObj = {
+        id,
+        group,
+        bodyGroup,
+        edgesMesh,
+        areaVectorMap
+      };
+      cubes.push(cubeObj);
+
+      if (selectNew || !selectedCube) {
+        selectCube(cubeObj, selectNew);
+      } else {
+        renderCubeListUI();
+        syncSelectedCubeUI();
+      }
+
+      updateAllPerpendicularHighlights();
+      return cubeObj;
+    }
+
+    function removeSelectedCube() {
+      if (!selectedCube) return;
+      if (cubes.length <= 1) {
+        showToast('At least 1 cube is required.');
+        setTimeout(() => document.getElementById('status-toast').classList.add('hidden'), 2200);
+        return;
+      }
+      const idx = cubes.indexOf(selectedCube);
+      if (idx === -1) return;
+
+      if (activeGizmoTarget === 'cube') {
+        transformControls.detach();
+      }
+      scene.remove(selectedCube.group);
+      cubes.splice(idx, 1);
+      selectedCube = null;
+
+      selectCube(cubes[Math.max(0, idx - 1)], activeGizmoTarget === 'cube');
+      updateAllPerpendicularHighlights();
+    }
+
+    function selectCube(cubeObj, attachGizmo = true) {
+      selectedCube = cubeObj;
+      cubes.forEach((c) => {
+        c.edgesMesh.material = (c === selectedCube) ? cubeSelectedEdgesMat : cubeEdgesMat;
+      });
+
+      if (attachGizmo && cubeObj) {
+        activeGizmoTarget = 'cube';
+        if (state.gizmoEnabled) {
+          transformControls.attach(cubeObj.group);
+        } else {
+          transformControls.detach();
+        }
+      }
+
+      renderCubeListUI();
+      syncSelectedCubeUI();
+    }
+
+    function applyCubePreset(count) {
+      // Remove existing cubes cleanly
+      if (activeGizmoTarget === 'cube') {
+        transformControls.detach();
+      }
+      cubes.forEach((c) => scene.remove(c.group));
+      cubes.length = 0;
+      selectedCube = null;
+      nextCubeId = 1;
+
+      const positions = [];
+      if (count === 1) {
+        positions.push(new THREE.Vector3(0, 0, 0));
+      } else if (count === 2) {
+        // 2 cubes sharing the X = +1 face
+        positions.push(new THREE.Vector3(0, 0, 0));
+        positions.push(new THREE.Vector3(2, 0, 0));
+      } else if (count === 4) {
+        // 4 cubes sharing the (X = +1, Y = +1) edge
+        positions.push(new THREE.Vector3(0, 0, 0));
+        positions.push(new THREE.Vector3(2, 0, 0));
+        positions.push(new THREE.Vector3(0, 2, 0));
+        positions.push(new THREE.Vector3(2, 2, 0));
+      } else if (count === 8) {
+        // 8 cubes sharing the (1, 1, 1) corner
+        for (const x of [0, 2]) {
+          for (const y of [0, 2]) {
+            for (const z of [0, 2]) {
+              positions.push(new THREE.Vector3(x, y, z));
+            }
+          }
+        }
+      }
+
+      positions.forEach((p) => addCube(p, false));
+      selectCube(cubes[0], false);
+
+      // Snap selected charge to the shared symmetry point so the physics is immediately visible
+      if (selectedCharge) {
+        if (count === 1) selectedCharge.group.position.set(1, 1, 1);      // Corner
+        else if (count === 2) selectedCharge.group.position.set(1, 0, 0); // Shared face
+        else if (count === 4) selectedCharge.group.position.set(1, 1, 0); // Shared edge
+        else if (count === 8) selectedCharge.group.position.set(1, 1, 1); // Shared corner
+        syncSelectedChargeUI();
+      }
+
+      updateAllPerpendicularHighlights();
+    }
+
+    // =========================================================================
+    // 4. SYMMETRIC 3D ELECTRIC FIELD LINE DIRECTIONS
+    // =========================================================================
+    function getFieldDirections(count, mode) {
+      const dirs = [];
+
+      if (mode === 'fibonacci') {
+        // Golden spiral Fibonacci lattice for uniform spherical symmetry
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < count; i++) {
+          const y = 1 - (i / Math.max(1, count - 1)) * 2;
+          const radius = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = goldenAngle * i;
+          dirs.push(new THREE.Vector3(Math.cos(theta) * radius, y, Math.sin(theta) * radius).normalize());
+        }
+        return dirs;
+      }
+
+      // 'hybrid' mode: 3 orthogonal great circles (XY, YZ, XZ) + mirrored 3D octant rays
+      const addUnique = (v) => {
+        const n = v.clone().normalize();
+        for (let i = 0; i < dirs.length; i++) {
+          if (dirs[i].dot(n) > 0.998) return;
+        }
+        dirs.push(n);
+      };
+
+      // Rays per great circle (multiple of 4 so all 6 cardinal axes are always included)
+      const perCircle = Math.max(8, Math.round((count * 0.45) / 12) * 4);
+      for (let i = 0; i < perCircle; i++) {
+        const a = (i / perCircle) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        addUnique(new THREE.Vector3(c, s, 0)); // XY plane
+        addUnique(new THREE.Vector3(0, c, s)); // YZ plane
+        addUnique(new THREE.Vector3(c, 0, s)); // XZ plane
+      }
+
+      // Fill remaining budget symmetrically across all 8 octants
+      const remaining = Math.max(0, count - dirs.length);
+      const octantSeeds = Math.max(1, Math.round(remaining / 8));
+      const golden = Math.PI * (3 - Math.sqrt(5));
+
+      for (let i = 0; i < octantSeeds; i++) {
+        // Place seed strictly inside the (+, +, +) octant
+        const u = (i + 0.5) / octantSeeds;
+        const phi = 0.28 + u * (Math.PI / 2 - 0.56);
+        const theta = 0.28 + (((i * golden) % 1 + 1) % 1) * (Math.PI / 2 - 0.56);
+        const sx = Math.sin(phi) * Math.cos(theta);
+        const sy = Math.cos(phi);
+        const sz = Math.sin(phi) * Math.sin(theta);
+
+        // Mirror symmetrically into all 8 octants
+        for (const mx of [1, -1]) {
+          for (const my of [1, -1]) {
+            for (const mz of [1, -1]) {
+              addUnique(new THREE.Vector3(mx * sx, my * sy, mz * sz));
+            }
+          }
+        }
+      }
+
+      return dirs;
+    }
+
+    // =========================================================================
+    // 5. CHARGE MANAGEMENT & FIELD LINE MESHES
+    // =========================================================================
+    function rebuildFieldLinesForCharge(chargeObj) {
+      while (chargeObj.linesGroup.children.length > 0) {
+        chargeObj.linesGroup.remove(chargeObj.linesGroup.children[0]);
+      }
+      chargeObj.fieldLines = [];
+
+      const directions = getFieldDirections(state.lineCount, state.distMode);
+      directions.forEach((dir) => {
+        const lineGroup = new THREE.Group();
+        lineGroup.quaternion.setFromUnitVectors(UP_VEC, dir);
+
+        const shaft = new THREE.Mesh(unitShaftGeo, normalFieldMat);
+        const head = new THREE.Mesh(unitConeGeo, normalFieldMat);
+
+        lineGroup.add(shaft);
+        lineGroup.add(head);
+        chargeObj.linesGroup.add(lineGroup);
+
+        chargeObj.fieldLines.push({
+          dir,
+          group: lineGroup,
+          shaft,
+          head,
+          isPerp: false
+        });
+      });
+
+      updateFieldLinesGeometryForCharge(chargeObj);
+    }
+
+    function updateFieldLinesGeometryForCharge(chargeObj) {
+      const startOffset = 0.17;
+      const totalLen = state.lineLength;
+      const thick = state.lineThickness;
+      const headLen = 0.13 * thick;
+      const shaftLen = Math.max(0.15, totalLen - headLen * 0.65);
+
+      chargeObj.fieldLines.forEach((fl) => {
+        fl.shaft.scale.set(thick, shaftLen, thick);
+        fl.shaft.position.y = startOffset + shaftLen / 2;
+
+        fl.head.scale.set(thick, thick, thick);
+        if (chargeObj.sign > 0) {
+          // +q: arrow points outward at the tip
+          fl.head.rotation.x = 0;
+          fl.head.position.y = startOffset + shaftLen;
+        } else {
+          // -q: arrow points inward toward the charge
+          fl.head.rotation.x = Math.PI;
+          fl.head.position.y = startOffset + shaftLen * 0.65;
+        }
+      });
+    }
+
+    function addCharge(sign, pos) {
+      const id = nextChargeId++;
+      const group = new THREE.Group();
+      group.position.copy(pos);
+
+      const sphereColor = sign > 0 ? 0xf43f5e : 0x3b82f6;
+      const sphereMat = new THREE.MeshStandardMaterial({
+        color: sphereColor,
+        emissive: sphereColor,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.1
+      });
+      const sphereMesh = new THREE.Mesh(chargeSphereGeo, sphereMat);
+      sphereMesh.userData.chargeId = id;
+      group.add(sphereMesh);
+
+      // Selection ring
+      const ringGeo = new THREE.RingGeometry(0.21, 0.25, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.visible = false;
+      group.add(ringMesh);
+
+      // +q / -q floating label
+      const labelSprite = createLabelSprite(sign > 0 ? '+q' : '-q', '#ffffff', 0.42);
+      labelSprite.position.set(0, 0.34, 0);
+      group.add(labelSprite);
+
+      // Container for all electric field lines of this charge
+      const linesGroup = new THREE.Group();
+      group.add(linesGroup);
+
+      scene.add(group);
+
+      const chargeObj = {
+        id,
+        sign,
+        group,
+        sphereMesh,
+        ringMesh,
+        labelSprite,
+        linesGroup,
+        fieldLines: []
+      };
+
+      charges.push(chargeObj);
+      rebuildFieldLinesForCharge(chargeObj);
+      selectCharge(chargeObj);
+      updateAllPerpendicularHighlights();
+      return chargeObj;
+    }
+
+    function removeSelectedCharge() {
+      if (!selectedCharge) return;
+      const idx = charges.indexOf(selectedCharge);
+      if (idx === -1) return;
+
+      if (activeGizmoTarget === 'charge') {
+        transformControls.detach();
+      }
+      scene.remove(selectedCharge.group);
+      charges.splice(idx, 1);
+      selectedCharge = null;
+
+      if (charges.length > 0) {
+        selectCharge(charges[Math.max(0, idx - 1)]);
+      } else {
+        syncSelectedChargeUI();
+        renderChargeListUI();
+      }
+      updateAllPerpendicularHighlights();
+    }
+
+    function clearAllCharges() {
+      if (activeGizmoTarget === 'charge') {
+        transformControls.detach();
+      }
+      charges.forEach((c) => scene.remove(c.group));
+      charges.length = 0;
+      selectedCharge = null;
+      syncSelectedChargeUI();
+      renderChargeListUI();
+      updateAllPerpendicularHighlights();
+    }
+
+    function selectCharge(chargeObj) {
+      selectedCharge = chargeObj;
+      charges.forEach((c) => {
+        c.ringMesh.visible = (c === selectedCharge);
+      });
+
+      if (chargeObj) {
+        activeGizmoTarget = 'charge';
+        if (state.gizmoEnabled) {
+          transformControls.attach(chargeObj.group);
+        } else {
+          transformControls.detach();
+        }
+      } else if (activeGizmoTarget === 'charge') {
+        transformControls.detach();
+      }
+
+      renderChargeListUI();
+      syncSelectedChargeUI();
+    }
+
+    // =========================================================================
+    // 6. 90-DEGREE PERPENDICULAR & SURFACE-GRAZING HIGHLIGHT LOGIC
+    // =========================================================================
+    // Checks whether a ray starting at `localPos` in direction `dir` with length `maxLen`
+    // physically lies on and travels across face `f`'s square [-HALF_CUBE, +HALF_CUBE]^2.
+    function rayGrazesFaceSquare(localPos, dir, f, maxLen) {
+      // 1. Charge must lie on (or very close to) the face's plane
+      const planeCoord = f.sign * HALF_CUBE;
+      if (Math.abs(localPos[f.axis] - planeCoord) > 0.08) {
+        return false;
+      }
+
+      // 2. 2D slab intersection of the ray (u0 + t*du, v0 + t*dv) with [-HALF_CUBE, +HALF_CUBE]^2
+      const u0 = localPos[f.uAxis];
+      const v0 = localPos[f.vAxis];
+      const du = dir[f.uAxis];
+      const dv = dir[f.vAxis];
+
+      const minB = -HALF_CUBE;
+      const maxB = HALF_CUBE;
+      const eps = 1e-6;
+
+      let tMin = 0.0;
+      let tMax = maxLen;
+
+      // U-axis slab
+      if (Math.abs(du) < eps) {
+        if (u0 < minB - 0.02 || u0 > maxB + 0.02) return false;
+      } else {
+        let t1 = (minB - u0) / du;
+        let t2 = (maxB - u0) / du;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+      }
+
+      // V-axis slab
+      if (Math.abs(dv) < eps) {
+        if (v0 < minB - 0.02 || v0 > maxB + 0.02) return false;
+      } else {
+        let t1 = (minB - v0) / dv;
+        let t2 = (maxB - v0) / dv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+      }
+
+      // Require a positive travel segment across the face (excludes rays starting on
+      // an edge/corner and shooting outward into empty air!)
+      return (tMax - tMin) > 0.05 && tMax > 0.05;
+    }
+
+    function updateAllPerpendicularHighlights() {
+      const sinTol = Math.sin(THREE.MathUtils.degToRad(state.toleranceDeg));
+      const enabledFaces = FACE_DEFS.filter((f) => state.activeFaces[f.key]);
+      const maxRayLen = 0.17 + state.lineLength;
+
+      let totalLines = 0;
+      let perpCount = 0;
+
+      charges.forEach((chargeObj) => {
+        const chargePos = chargeObj.group.position;
+
+        chargeObj.fieldLines.forEach((fl) => {
+          totalLines++;
+          let isPerp = false;
+
+          if (enabledFaces.length > 0) {
+            if (state.highlightMode === 'all') {
+              // Global 90° check against any enabled area vector
+              for (let i = 0; i < enabledFaces.length; i++) {
+                const dotAbs = Math.abs(fl.dir.dot(enabledFaces[i].normal));
+                if (dotAbs <= sinTol) {
+                  isPerp = true;
+                  break;
+                }
+              }
+            } else {
+              // Surface-grazing check across ALL cubes in the scene
+              for (let cIdx = 0; cIdx < cubes.length && !isPerp; cIdx++) {
+                SCRATCH_LOCAL_POS.copy(chargePos).sub(cubes[cIdx].group.position);
+                for (let i = 0; i < enabledFaces.length; i++) {
+                  const f = enabledFaces[i];
+                  const dotAbs = Math.abs(fl.dir.dot(f.normal));
+                  if (dotAbs <= sinTol && rayGrazesFaceSquare(SCRATCH_LOCAL_POS, fl.dir, f, maxRayLen)) {
+                    isPerp = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          fl.isPerp = isPerp;
+          const targetMat = isPerp ? perpFieldMat : normalFieldMat;
+          fl.shaft.material = targetMat;
+          fl.head.material = targetMat;
+          if (isPerp) perpCount++;
+        });
+      });
+
+      const badgeText = `${perpCount} / ${totalLines}`;
+      document.getElementById('hud-perp-badge').textContent = badgeText;
+      document.getElementById('panel-perp-badge').textContent = badgeText;
+    }
+
+    // =========================================================================
+    // 7. RAYCASTING (CLICK CHARGE IN 3D TO SELECT)
+    // =========================================================================
+    function setupRaycasting() {
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        const moveDist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (moveDist > 6) return; // Ignore orbit drags
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointer, camera);
+        const sphereMeshes = charges.map((c) => c.sphereMesh);
+        const hits = raycaster.intersectObjects(sphereMeshes, false);
+
+        if (hits.length > 0) {
+          const hitId = hits[0].object.userData.chargeId;
+          const found = charges.find((c) => c.id === hitId);
+          if (found) selectCharge(found);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. UI RENDERING & EVENT BINDINGS
+    // =========================================================================
+    function renderChargeListUI() {
+      const listEl = document.getElementById('charge-list');
+      listEl.innerHTML = '';
+      document.getElementById('charge-count-badge').textContent = `${charges.length} active`;
+
+      charges.forEach((c) => {
+        const isSel = c === selectedCharge && activeGizmoTarget === 'charge';
+        const btn = document.createElement('button');
+        btn.className = [
+          'px-2.5 py-1 text-xs font-semibold rounded-lg border transition',
+          c.sign > 0
+            ? (isSel ? 'bg-rose-500 text-white border-rose-300 shadow' : 'bg-rose-500/15 text-rose-300 border-rose-500/30 hover:bg-rose-500/25')
+            : (isSel ? 'bg-blue-500 text-white border-blue-300 shadow' : 'bg-blue-500/15 text-blue-300 border-blue-500/30 hover:bg-blue-500/25')
+        ].join(' ');
+        btn.textContent = `${c.sign > 0 ? '+q' : '-q'} #${c.id}`;
+        btn.addEventListener('click', () => selectCharge(c));
+        listEl.appendChild(btn);
+      });
+    }
+
+    function syncSelectedChargeUI() {
+      const panel = document.getElementById('selected-charge-panel');
+      const label = document.getElementById('selected-charge-label');
+      const sx = document.getElementById('slider-x');
+      const sy = document.getElementById('slider-y');
+      const sz = document.getElementById('slider-z');
+
+      if (!selectedCharge) {
+        panel.classList.add('opacity-50', 'pointer-events-none');
+        label.textContent = 'No charge selected';
+        return;
+      }
+
+      panel.classList.remove('opacity-50', 'pointer-events-none');
+      label.textContent = `Selected: ${selectedCharge.sign > 0 ? '+q' : '-q'} #${selectedCharge.id}`;
+
+      const p = selectedCharge.group.position;
+      sx.value = p.x.toFixed(1);
+      sy.value = p.y.toFixed(1);
+      sz.value = p.z.toFixed(1);
+      document.getElementById('val-x').textContent = p.x.toFixed(1);
+      document.getElementById('val-y').textContent = p.y.toFixed(1);
+      document.getElementById('val-z').textContent = p.z.toFixed(1);
+    }
+
+    function renderCubeListUI() {
+      const listEl = document.getElementById('cube-list');
+      listEl.innerHTML = '';
+      document.getElementById('cube-count-badge').textContent = `${cubes.length} active`;
+
+      cubes.forEach((c) => {
+        const isSel = c === selectedCube;
+        const btn = document.createElement('button');
+        btn.className = [
+          'px-2.5 py-1 text-xs font-semibold rounded-lg border transition',
+          isSel
+            ? 'bg-amber-500 text-slate-950 border-amber-200 shadow'
+            : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+        ].join(' ');
+        btn.textContent = `Cube #${c.id}`;
+        btn.addEventListener('click', () => {
+          selectCube(c, true);
+          renderChargeListUI();
+        });
+        listEl.appendChild(btn);
+      });
+    }
+
+    function syncSelectedCubeUI() {
+      const panel = document.getElementById('selected-cube-panel');
+      const label = document.getElementById('selected-cube-label');
+      const sx = document.getElementById('slider-cube-x');
+      const sy = document.getElementById('slider-cube-y');
+      const sz = document.getElementById('slider-cube-z');
+
+      if (!selectedCube) {
+        panel.classList.add('opacity-50', 'pointer-events-none');
+        label.textContent = 'No cube selected';
+        return;
+      }
+
+      panel.classList.remove('opacity-50', 'pointer-events-none');
+      label.textContent = `Selected: Cube #${selectedCube.id}`;
+
+      const p = selectedCube.group.position;
+      sx.value = p.x.toFixed(1);
+      sy.value = p.y.toFixed(1);
+      sz.value = p.z.toFixed(1);
+      document.getElementById('val-cube-x').textContent = p.x.toFixed(1);
+      document.getElementById('val-cube-y').textContent = p.y.toFixed(1);
+      document.getElementById('val-cube-z').textContent = p.z.toFixed(1);
+    }
+
+    function bindUIEvents() {
+      // Mobile Sidebar Toggle
+      const sidebar = document.getElementById('sidebar');
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+        sidebar.classList.remove('translate-x-full');
+      });
+      document.getElementById('btn-close-sidebar').addEventListener('click', () => {
+        sidebar.classList.add('translate-x-full');
+      });
+
+      // Camera Reset & Gizmo Toggle
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        camera.position.set(5.4, 4.3, 6.2);
+        orbitControls.target.set(0.4, 0.4, 0.4);
+        orbitControls.update();
+      });
+
+      const btnGizmo = document.getElementById('btn-toggle-gizmo');
+      btnGizmo.addEventListener('click', () => {
+        state.gizmoEnabled = !state.gizmoEnabled;
+        btnGizmo.textContent = `Gizmo: ${state.gizmoEnabled ? 'ON' : 'OFF'}`;
+        if (state.gizmoEnabled) {
+          if (activeGizmoTarget === 'cube' && selectedCube) {
+            transformControls.attach(selectedCube.group);
+          } else if (selectedCharge) {
+            transformControls.attach(selectedCharge.group);
+          }
+        } else {
+          transformControls.detach();
+        }
+      });
+
+      // Add / Remove Cubes
+      document.getElementById('btn-add-cube').addEventListener('click', () => {
+        const base = selectedCube ? selectedCube.group.position : new THREE.Vector3(0, 0, 0);
+        // Place adjacent along +X if free, else step along +Y or +Z
+        const candidates = [
+          new THREE.Vector3(base.x + CUBE_SIZE, base.y, base.z),
+          new THREE.Vector3(base.x, base.y + CUBE_SIZE, base.z),
+          new THREE.Vector3(base.x, base.y, base.z + CUBE_SIZE),
+          new THREE.Vector3(base.x - CUBE_SIZE, base.y, base.z)
+        ];
+        let spawnPos = candidates[0];
+        for (const cand of candidates) {
+          const occupied = cubes.some((c) => c.group.position.distanceTo(cand) < 0.5);
+          if (!occupied) {
+            spawnPos = cand;
+            break;
+          }
+        }
+        addCube(spawnPos, true);
+        renderChargeListUI();
+      });
+
+      document.getElementById('btn-remove-cube').addEventListener('click', removeSelectedCube);
+
+      // Gauss Symmetry Multi-Cube Presets (1, 2, 4, 8 cubes)
+      document.querySelectorAll('.cube-preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const count = parseInt(btn.dataset.cubePreset, 10);
+          applyCubePreset(count);
+        });
+      });
+
+      // Selected Cube X / Y / Z Position Sliders
+      ['x', 'y', 'z'].forEach((axis) => {
+        const slider = document.getElementById(`slider-cube-${axis}`);
+        slider.addEventListener('input', () => {
+          if (!selectedCube) return;
+          const v = parseFloat(slider.value);
+          selectedCube.group.position[axis] = v;
+          document.getElementById(`val-cube-${axis}`).textContent = v.toFixed(1);
+          updateAllPerpendicularHighlights();
+        });
+      });
+
+      // Add / Remove / Clear Charges
+      document.getElementById('btn-add-pos').addEventListener('click', () => {
+        const offset = (charges.length % 4) * 0.4;
+        addCharge(1, new THREE.Vector3(1, 1 - offset, 1));
+      });
+      document.getElementById('btn-add-neg').addEventListener('click', () => {
+        const offset = (charges.length % 4) * 0.4;
+        addCharge(-1, new THREE.Vector3(-1, 1 - offset, 1));
+      });
+      document.getElementById('btn-remove-charge').addEventListener('click', removeSelectedCharge);
+      document.getElementById('btn-clear-charges').addEventListener('click', clearAllCharges);
+
+      // Selected Charge X / Y / Z Position Sliders
+      ['x', 'y', 'z'].forEach((axis) => {
+        const slider = document.getElementById(`slider-${axis}`);
+        slider.addEventListener('input', () => {
+          if (!selectedCharge) return;
+          const v = parseFloat(slider.value);
+          selectedCharge.group.position[axis] = v;
+          document.getElementById(`val-${axis}`).textContent = v.toFixed(1);
+          updateAllPerpendicularHighlights();
+        });
+      });
+
+      // Quick Position Presets for Charge
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!selectedCharge) return;
+          const [px, py, pz] = btn.dataset.preset.split(',').map(Number);
+          selectedCharge.group.position.set(px, py, pz);
+          syncSelectedChargeUI();
+          updateAllPerpendicularHighlights();
+        });
+      });
+
+      // Area Vector Individual Toggles
+      const areaCheckboxes = document.querySelectorAll('.area-toggle');
+      areaCheckboxes.forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const faceKey = chk.dataset.face;
+          state.activeFaces[faceKey] = chk.checked;
+          cubes.forEach((cube) => {
+            if (cube.areaVectorMap[faceKey]) {
+              cube.areaVectorMap[faceKey].group.visible = chk.checked;
+            }
+          });
+          updateAllPerpendicularHighlights();
+        });
+      });
+
+      // All Area Vectors On / Off
+      const setAllAreaVectors = (visible) => {
+        areaCheckboxes.forEach((chk) => {
+          chk.checked = visible;
+          const faceKey = chk.dataset.face;
+          state.activeFaces[faceKey] = visible;
+          cubes.forEach((cube) => {
+            if (cube.areaVectorMap[faceKey]) {
+              cube.areaVectorMap[faceKey].group.visible = visible;
+            }
+          });
+        });
+        updateAllPerpendicularHighlights();
+      };
+      document.getElementById('btn-all-area-on').addEventListener('click', () => setAllAreaVectors(true));
+      document.getElementById('btn-all-area-off').addEventListener('click', () => setAllAreaVectors(false));
+
+      // Cube Visibility & Opacity
+      document.getElementById('chk-cube-visible').addEventListener('change', (e) => {
+        state.cubeVisible = e.target.checked;
+        cubes.forEach((cube) => {
+          cube.bodyGroup.visible = state.cubeVisible;
+        });
+      });
+
+      const sliderOpacity = document.getElementById('slider-opacity');
+      sliderOpacity.addEventListener('input', () => {
+        state.cubeOpacity = parseFloat(sliderOpacity.value);
+        cubeFillMat.opacity = state.cubeOpacity;
+        document.getElementById('val-opacity').textContent = `${Math.round(state.cubeOpacity * 100)}%`;
+      });
+
+      // Distribution Mode Selector
+      document.getElementById('select-dist-mode').addEventListener('change', (e) => {
+        state.distMode = e.target.value;
+        charges.forEach((c) => rebuildFieldLinesForCharge(c));
+        updateAllPerpendicularHighlights();
+      });
+
+      // Number of Field Lines
+      const sliderLineCount = document.getElementById('slider-line-count');
+      sliderLineCount.addEventListener('input', () => {
+        state.lineCount = parseInt(sliderLineCount.value, 10);
+        document.getElementById('val-line-count').textContent = state.lineCount;
+        charges.forEach((c) => rebuildFieldLinesForCharge(c));
+        updateAllPerpendicularHighlights();
+      });
+
+      // Field Line Length
+      const sliderLineLength = document.getElementById('slider-line-length');
+      sliderLineLength.addEventListener('input', () => {
+        state.lineLength = parseFloat(sliderLineLength.value);
+        document.getElementById('val-line-length').textContent = state.lineLength.toFixed(1);
+        charges.forEach((c) => updateFieldLinesGeometryForCharge(c));
+        updateAllPerpendicularHighlights();
+      });
+
+      // Field Line Thickness
+      const sliderLineThickness = document.getElementById('slider-line-thickness');
+      sliderLineThickness.addEventListener('input', () => {
+        state.lineThickness = parseFloat(sliderLineThickness.value);
+        document.getElementById('val-line-thickness').textContent = `${state.lineThickness.toFixed(1)}x`;
+        charges.forEach((c) => updateFieldLinesGeometryForCharge(c));
+      });
+
+      // 90-Degree Highlight Mode Radio Buttons
+      document.querySelectorAll('input[name="perp-mode"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          if (radio.checked) {
+            state.highlightMode = radio.value;
+            updateAllPerpendicularHighlights();
+          }
+        });
+      });
+
+      // 90-Degree Tolerance Slider
+      const sliderTolerance = document.getElementById('slider-tolerance');
+      sliderTolerance.addEventListener('input', () => {
+        state.toleranceDeg = parseFloat(sliderTolerance.value);
+        document.getElementById('val-tolerance').textContent = `${state.toleranceDeg.toFixed(1)}°`;
+        updateAllPerpendicularHighlights();
+      });
+
+      // Color Pickers
+      document.getElementById('color-field-normal').addEventListener('input', (e) => {
+        state.normalColor = e.target.value;
+        normalFieldMat.color.set(state.normalColor);
+      });
+
+      document.getElementById('color-field-perp').addEventListener('input', (e) => {
+        state.perpColor = e.target.value;
+        perpFieldMat.color.set(state.perpColor);
+        const dot = document.getElementById('hud-perp-dot');
+        dot.style.backgroundColor = state.perpColor;
+        dot.style.boxShadow = `0 0 8px ${state.perpColor}`;
+      });
+
+      document.getElementById('color-area-vector').addEventListener('input', (e) => {
+        state.areaColor = e.target.value;
+        areaVectorMat.color.set(state.areaColor);
+        areaVectorMat.emissive.set(state.areaColor);
+        updateAreaLabelColors(state.areaColor);
+      });
+    }
+
+    // =========================================================================
+    // 9. RESIZE & ANIMATION LOOP
+    // =========================================================================
+    function handleResize() {
+      const container = document.getElementById('viewport-container');
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || window.innerHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Keep selection rings facing the camera
+      charges.forEach((c) => {
+        if (c.ringMesh.visible) {
+          c.ringMesh.quaternion.copy(camera.quaternion);
+        }
+      });
+
+      orbitControls.update();
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 10. BOOTSTRAP ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+      try {
+        if (typeof THREE === 'undefined') {
+          showToast('Three.js failed to load. Please check your internet connection.');
+          return;
+        }
+        initScene();
+        setupRaycasting();
+        bindUIEvents();
+
+        // Start with a +q charge at Corner (1, 1, 1) so surface-grazing highlights are immediately visible
+        addCharge(1, new THREE.Vector3(1, 1, 1));
+
+        handleResize();
+        animate();
+      } catch (err) {
+        console.error(err);
+        showToast('Initialization error: ' + err.message);
+      }
+    };
+  </script>
+</body>
+</html>
