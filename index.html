@@ -355,7 +355,7 @@ function renderBannerFrame(b, t) {
     if (type === 'gauss') drawGauss(ctx, w, h, t);
     else if (type === 'loop') drawLoop(ctx, w, h, t, b);
     else if (type === 'pendulum') drawPendulum(ctx, w, h, t);
-    else if (type === 'pendulum') drawGauss1(ctx, w, h, t);
+    else if (type === 'gaussCube') drawGaussCube(ctx, w, h, t);
 }
 
 function resizeBanners() {
@@ -632,22 +632,20 @@ function animateAll(now) {
 window.addEventListener('resize', resizeAllCanvases);
 resizeAllCanvases();
 
-// 1. Simple Gauss's Law Card Banner
-function drawGauss1(ctx, w, h, t) {
+// 4. Simple Gauss's Law 3D Cube Banner
+function drawGaussCube(ctx, w, h, t) {
     const cx = w * 0.44;
     const cy = h * 0.54;
     const s = Math.min(w, h) * 0.22;
 
-    // 1. Simple isometric cube (front + top + right faces)
+    // Simple isometric cube (front + top + right faces)
     ctx.fillStyle = 'rgba(168, 150, 92, 0.22)';
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
     ctx.lineWidth = 1.4;
 
-    // Front face
     ctx.fillRect(cx - s, cy - s, s * 2, s * 2);
     ctx.strokeRect(cx - s, cy - s, s * 2, s * 2);
 
-    // Top face
     ctx.beginPath();
     ctx.moveTo(cx - s, cy - s);
     ctx.lineTo(cx - s + 14, cy - s - 12);
@@ -657,7 +655,6 @@ function drawGauss1(ctx, w, h, t) {
     ctx.fill();
     ctx.stroke();
 
-    // Right face
     ctx.beginPath();
     ctx.moveTo(cx + s, cy - s);
     ctx.lineTo(cx + s + 14, cy - s - 12);
@@ -667,7 +664,7 @@ function drawGauss1(ctx, w, h, t) {
     ctx.fill();
     ctx.stroke();
 
-    // 2. Yellow Â normal arrows (top, bottom, left, right)
+    // Yellow Â normal arrows
     const normals = [
         [cx + 6, cy - s - 6, cx + 6, cy - s - 28],
         [cx, cy + s, cx, cy + s + 22],
@@ -683,7 +680,7 @@ function drawGauss1(ctx, w, h, t) {
     });
     ctx.stroke();
 
-    // 3. Gently floating +q charge with 8 pulsing flux rays
+    // Floating +q charge with pulsing flux rays
     const qx = cx + s + 24;
     const qy = cy - s - 6 + Math.sin(t * 2.5) * 4;
     const rayLen = 28 + Math.sin(t * 3) * 4;
@@ -698,7 +695,6 @@ function drawGauss1(ctx, w, h, t) {
     }
     ctx.stroke();
 
-    // +q charge dot
     drawGlowDot(ctx, qx, qy, 6, '#fb7185');
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 9px Inter, sans-serif';
